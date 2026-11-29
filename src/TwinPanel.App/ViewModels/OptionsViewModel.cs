@@ -757,6 +757,7 @@ public partial class OptionsViewModel : ObservableObject
             IntegratedHeight = s.Terminal.IntegratedHeight,
             IntegratedSplitRatio = s.Terminal.IntegratedSplitRatio,
             CommandsPanelOpen = s.Terminal.CommandsPanelOpen,
+            CommandsPanelWidth = s.Terminal.CommandsPanelWidth,
             SavedCommands = s.Terminal.SavedCommands,
         };
     }

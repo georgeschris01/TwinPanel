@@ -1915,5 +1915,14 @@
  "Estomper les fichiers et dossiers cachés": "Dim hidden files and folders",
  "Taille de l'interface (60 à 200 %, Options → Affichage), appliquée tout de suite à toutes les fenêtres, en plus de la mise à l'échelle du système ; taille des icônes des fichiers réglable à part.": "Interface size (60 to 200 %, Options → View), applied right away to all windows, on top of the system scaling; file icon size adjustable on its own.",
  "Fichiers et dossiers cachés estompés (icône et nom à moitié transparents), comme dans l'Explorateur ; case dans Options → Affichage.": "Hidden files and folders dimmed (half-transparent icon and name), as in Explorer; box in Options → View.",
- "Archives .zip téléchargées depuis Nextcloud (plusieurs fichiers choisis ensemble) : elles s'ouvrent et se décompressent, au lieu d'être signalées illisibles.": "Zip archives downloaded from Nextcloud (several files chosen together): they open and extract, instead of being reported unreadable."
+ "Archives .zip téléchargées depuis Nextcloud (plusieurs fichiers choisis ensemble) : elles s'ouvrent et se décompressent, au lieu d'être signalées illisibles.": "Zip archives downloaded from Nextcloud (several files chosen together): they open and extract, instead of being reported unreadable.",
+ "Onglets des terminaux : les renommer (double-clic ou clic droit) et les épingler (clic droit) ; un onglet épinglé reste au début, demande confirmation avant de se fermer et reste ouvert après « exit ». Nom et épingle sont gardés au démarrage suivant.": "Terminal tabs: rename them (double-click or right-click) and pin them (right-click); a pinned tab stays at the start, asks before closing and stays open after \"exit\". Name and pin are kept at the next start.",
+ "Panneau « Commandes » du terminal : sa largeur se règle en tirant son bord gauche, elle est gardée.": "\"Commands\" panel of the terminal: drag its left edge to change its width, which is kept.",
+ "Terminal terminé. Pour le relancer : clic droit sur l'onglet, puis Relancer.": "Terminal ended. To start it again: right-click the tab, then Restart.",
+ "Terminal terminé. Pour reprendre : clic droit sur l'onglet, puis Reconnecter.": "Terminal ended. To resume: right-click the tab, then Reconnect.",
+ "L'onglet « {0} » est épinglé. Le fermer quand même ?": "The tab \"{0}\" is pinned. Close it anyway?",
+ "Nom de l'onglet (vide : nom automatique) :": "Tab name (empty: automatic name):",
+ "Épingler cet onglet": "Pin this tab",
+ "Détacher cet onglet": "Unpin this tab",
+ "Onglet épinglé": "Pinned tab"
 }

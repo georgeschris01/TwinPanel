@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using TwinPanel.App.ViewModels;
 using TwinPanel.Core.Terminal;
 
@@ -28,6 +29,8 @@ public partial class MainWindow : Window
         WireTerminalAddButton(AddRightButton, right: true);
         LeftTabList.ContextRequested += OpenTerminalTabMenu;
         RightTabList.ContextRequested += OpenTerminalTabMenu;
+        LeftTabList.DoubleTapped += RenameTerminalTab;
+        RightTabList.DoubleTapped += RenameTerminalTab;
         RecentFlyout.Opening += (_, _) =>
         {
             if (Vm is { } vm) AppMenus.FillRecent(RecentFlyout.Items, vm);
@@ -162,9 +165,33 @@ public partial class MainWindow : Window
         TerminalSplitter.DragCompleted += (_, _) => RememberTerminalSplit(vm);
         vm.TerminalCommands.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(TerminalCommandsViewModel.IsOpen)) PlaceTerminalStrips(vm);
+            if (e.PropertyName != nameof(TerminalCommandsViewModel.IsOpen)) return;
+            PlaceTerminalStrips(vm);
+            LayOutCommands(vm);
         };
+        CommandsSplitter.DragCompleted += (_, _) =>
+        {
+            if (TerminalArea.ColumnDefinitions[2].Width is { IsAbsolute: true } width) vm.Settings.Terminal.CommandsPanelWidth = width.Value;
+        };
+        // Fenêtre rétrécie ou agrandie : la largeur choisie, dans la place qu'il y a.
+        TerminalArea.SizeChanged += (_, e) =>
+        {
+            if (e.WidthChanged) LayOutCommands(vm);
+        };
+        LayOutCommands(vm);
         PlaceTerminalStrips(vm);
+    }
+
+    /// <summary>La largeur du panneau des commandes n'existe que s'il est ouvert, sinon sa place resterait vide.</summary>
+    private void LayOutCommands(MainWindowViewModel vm)
+    {
+        bool open = vm.TerminalCommands.IsOpen;
+        var (terminal, commands) = (TerminalArea.ColumnDefinitions[0], TerminalArea.ColumnDefinitions[2]);
+        terminal.MinWidth = open ? TerminalCommandsWidth.MinTerminal : 0;
+        commands.MinWidth = open ? TerminalCommandsWidth.Min : 0;
+        commands.Width = open
+            ? new GridLength(TerminalCommandsWidth.ToApply(vm.Settings.Terminal.CommandsPanelWidth, TerminalArea.Bounds.Width - CommandsSplitter.Width))
+            : GridLength.Auto;
     }
 
     private void LayOutTerminalSides(MainWindowViewModel vm)
@@ -403,6 +430,15 @@ public partial class MainWindow : Window
         vm.Terminal.RequestFocus();
     }, DispatcherPriority.Background);
 
+    /// <summary>Double-clic sur un onglet du terminal, hors de ses boutons : le renommer.</summary>
+    private void RenameTerminalTab(object? sender, TappedEventArgs e)
+    {
+        if (Vm is not { } vm || e.Source is not Control { DataContext: TerminalTabViewModel tab } source) return;
+        if (source.FindAncestorOfType<Button>(includeSelf: true) is not null) return;
+        e.Handled = true;
+        _ = vm.RenameTerminalAsync(tab);
+    }
+
     private ContextMenu? _terminalTabMenu;
 
     /// <summary>Clic droit sur un onglet du terminal : en côte à côte, on choisit le côté de la copie.</summary>
@@ -415,11 +451,22 @@ public partial class MainWindow : Window
         menu.Items.Add(new MenuItem
         {
             Header = tab.ServerId is null ? L.T("Relancer") : L.T("Reconnecter"),
-            IsEnabled = tab.Restart is not null && tab.Session is not null,
+            IsEnabled = tab.Restart is not null && (tab.Session is not null || tab.IsPinned),
             Command = new CommunityToolkit.Mvvm.Input.AsyncRelayCommand(() =>
             {
                 chosen = vm.Terminal.RightTabs.Contains(tab);
                 return vm.ReconnectTerminal(tab);
+            }),
+        });
+        menu.Items.Add(new Separator());
+        menu.Items.Add(new MenuItem { Header = L.T("Renommer…"), Command = new CommunityToolkit.Mvvm.Input.AsyncRelayCommand(() => vm.RenameTerminalAsync(tab)) });
+        menu.Items.Add(new MenuItem
+        {
+            Header = tab.IsPinned ? L.T("Détacher cet onglet") : L.T("Épingler cet onglet"),
+            Command = new CommunityToolkit.Mvvm.Input.RelayCommand(() =>
+            {
+                chosen = vm.Terminal.RightTabs.Contains(tab);
+                vm.Terminal.SetPinned(tab, !tab.IsPinned);
             }),
         });
         menu.Items.Add(new Separator());

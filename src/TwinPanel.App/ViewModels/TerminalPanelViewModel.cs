@@ -24,9 +24,13 @@ public sealed partial class TerminalTabViewModel(string name) : ObservableObject
 
     private string _name = name;
     private int _copyNumber = 1;
+    private string _customName = string.Empty;
 
     [ObservableProperty] private string _title = name;
     [ObservableProperty] private TerminalSession? _session;
+
+    /// <summary>Épinglé : au début de son côté, fermé seulement après confirmation.</summary>
+    [ObservableProperty] private bool _isPinned;
 
     /// <summary>Rang parmi les copies : à partir de 2, il s'affiche dans l'onglet, même si le programme change le titre.</summary>
     public int CopyNumber
@@ -39,7 +43,21 @@ public sealed partial class TerminalTabViewModel(string name) : ObservableObject
         }
     }
 
-    private void ShowTitle() => Title = _copyNumber > 1 ? $"{_name} ({_copyNumber})" : _name;
+    /// <summary>Nom donné par l'utilisateur : il reste, même si le programme change son titre. Vide : nom automatique.</summary>
+    public string CustomName
+    {
+        get => _customName;
+        set
+        {
+            _customName = value;
+            ShowTitle();
+        }
+    }
+
+    /// <summary>Titre sans le nom donné par l'utilisateur.</summary>
+    public string AutomaticTitle => TerminalTabRules.Title(string.Empty, _name, _copyNumber);
+
+    private void ShowTitle() => Title = TerminalTabRules.Title(_customName, _name, _copyNumber);
 
     /// <summary>Rouvre le même programme ou le même serveur (Dupliquer).</summary>
     public Func<Task>? Reopen { get; set; }
@@ -74,7 +92,11 @@ public sealed partial class TerminalTabViewModel(string name) : ObservableObject
         {
             // La fin d'une session remplacée ne doit pas fermer l'onglet.
             if (Session != session) return;
-            if (reason is null) Ended?.Invoke();
+            if (reason is null && IsPinned)
+                session.ShowMessage(ServerId is null
+                    ? L.T("Terminal terminé. Pour le relancer : clic droit sur l'onglet, puis Relancer.")
+                    : L.T("Terminal terminé. Pour reprendre : clic droit sur l'onglet, puis Reconnecter."));
+            else if (reason is null) Ended?.Invoke();
             else
             {
                 session.ShowMessage(L.F("Connexion terminée : {0}", reason));
@@ -232,7 +254,7 @@ public sealed partial class TerminalPanelViewModel : ObservableObject
         var moved = RightTabs.ToList();
         RightTabs.Clear();
         RightTab = null;
-        foreach (var tab in moved) LeftTabs.Add(tab);
+        foreach (var tab in moved) Insert(LeftTabs, tab);
         IsSplit = false;
         ActiveIsRight = false;
         LeftTab = active ?? LeftTab ?? LeftTabs.FirstOrDefault();
@@ -249,7 +271,7 @@ public sealed partial class TerminalPanelViewModel : ObservableObject
         bool wasShown = (right ? RightTab : LeftTab) == tab;
         int index = from.IndexOf(tab);
         from.RemoveAt(index);
-        (right ? LeftTabs : RightTabs).Add(tab);
+        Insert(right ? LeftTabs : RightTabs, tab);
         if (wasShown)
         {
             var next = from[Math.Min(index, from.Count - 1)];
@@ -260,10 +282,33 @@ public sealed partial class TerminalPanelViewModel : ObservableObject
         else RightTab = tab;
     }
 
+    /// <summary>Les épinglés restent au début de leur côté.</summary>
+    private static void Insert(ObservableCollection<TerminalTabViewModel> list, TerminalTabViewModel tab) =>
+        list.Insert(TerminalTabRules.InsertIndex([.. list.Select(t => t.IsPinned)], tab.IsPinned), tab);
+
+    /// <summary>Épingle ou détache : l'onglet change de place, le terminal affiché reste le même.</summary>
+    public void SetPinned(TerminalTabViewModel tab, bool pinned)
+    {
+        if (tab.IsPinned == pinned) return;
+        tab.IsPinned = pinned;
+        bool right = RightTabs.Contains(tab);
+        var list = right ? RightTabs : LeftTabs;
+        int from = list.IndexOf(tab);
+        if (from < 0) return;
+        int to = TerminalTabRules.IndexAfterPinChange([.. list.Where(t => t != tab).Select(t => t.IsPinned)]);
+        if (from == to) return;
+        // La liste peut perdre sa sélection pendant le déplacement : on la lui rend.
+        var shown = right ? RightTab : LeftTab;
+        bool active = ActiveIsRight;
+        list.Move(from, to);
+        if (right) RightTab = shown;
+        else LeftTab = shown;
+        ActiveIsRight = active;
+    }
+
     /// <summary>Un clic dans un côté, ou sur son bouton +, le rend actif.</summary>
     public void ActivatePane(bool right) => ActiveIsRight = right;
 
-    [RelayCommand]
     public void CloseTab(TerminalTabViewModel? tab)
     {
         if (tab is null) return;

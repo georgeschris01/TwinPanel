@@ -33,11 +33,12 @@
         </DataTemplate>
         <DataTemplate x:Key="TerminalTabItem" x:DataType="vm:TerminalTabViewModel">
           <StackPanel Orientation="Horizontal" Spacing="6">
-            <TextBlock Text="{Binding Title}" VerticalAlignment="Center" FontSize="12" />
+            <PathIcon Data="{StaticResource IconPin}" Width="11" Height="11" Foreground="#E08A3C" IsVisible="{Binding IsPinned}" ToolTip.Tip="{l:T 'Onglet épinglé'}" />
+            <TextBlock Text="{Binding Title}" VerticalAlignment="Center" FontSize="12" MaxWidth="260" TextTrimming="CharacterEllipsis" />
             <Button Content="⧉" Padding="5,0" FontSize="11" Background="Transparent" BorderThickness="0" ToolTip.Tip="{l:T 'Dupliquer ce terminal'}"
                     Command="{Binding $parent[Window].DataContext.DuplicateTerminalCommand}" CommandParameter="{Binding}" />
             <Button Content="✕" Padding="5,0" FontSize="10" Background="Transparent" BorderThickness="0" ToolTip.Tip="{l:T 'Fermer ce terminal'}"
-                    Command="{Binding $parent[Window].DataContext.Terminal.CloseTabCommand}" CommandParameter="{Binding}" />
+                    Command="{Binding $parent[Window].DataContext.CloseTerminalCommand}" CommandParameter="{Binding}" />
           </StackPanel>
         </DataTemplate>
 
@@ -277,7 +278,12 @@
       <Border Grid.Row="2" IsVisible="{Binding Terminal.IsOpen}" CornerRadius="8" ClipToBounds="True" BorderThickness="1"
               Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource PanelBorder}">
         <DockPanel>
-          <Grid ColumnDefinitions="*,Auto">
+          <Grid x:Name="TerminalArea">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
             <Grid x:Name="TerminalPanes" RowDefinitions="Auto,*,Auto">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" MinWidth="160" />
@@ -321,7 +327,9 @@
             </Grid>
 
             <!-- Commandes enregistrées -->
-            <Border x:Name="CommandsPane" Grid.Column="1" Width="290" Margin="0,30,0,0" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource PanelBorder}"
+            <GridSplitter x:Name="CommandsSplitter" Grid.Column="1" Width="6" Margin="0,30,0,0" ResizeDirection="Columns" Background="{DynamicResource PanelBorder}"
+                          IsVisible="{Binding TerminalCommands.IsOpen}" />
+            <Border x:Name="CommandsPane" Grid.Column="2" Margin="0,30,0,0"
                     DataContext="{Binding TerminalCommands}" IsVisible="{Binding IsOpen}">
               <DockPanel Margin="8,4">
                 <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto">
@@ -375,7 +383,7 @@
             </Border>
 
             <!-- Par-dessus le haut du panneau : les barres d'onglets leur laissent la place. -->
-            <StackPanel x:Name="TerminalButtons" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Spacing="4" Margin="0,3,4,0">
+            <StackPanel x:Name="TerminalButtons" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Spacing="4" Margin="0,3,4,0">
               <ToggleButton Content="{l:T 'Commandes'}" Padding="9,1" FontSize="12" ToolTip.Tip="{l:T 'Afficher ou cacher les commandes enregistrées'}" IsChecked="{Binding TerminalCommands.IsOpen}" />
               <ToggleButton Content="{l:T 'Côte à côte'}" Padding="9,1" FontSize="12" ToolTip.Tip="{l:T 'Deux terminaux côte à côte (Ctrl+Maj+F12)'}" Command="{Binding ToggleTerminalSplitCommand}" IsChecked="{Binding Terminal.IsSplit, Mode=OneWay}" />
               <Button Content="—" Padding="9,1" ToolTip.Tip="{l:T 'Masquer (F12) : les terminaux continuent de tourner'}" Command="{Binding Terminal.HideCommand}" />

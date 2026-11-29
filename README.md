@@ -417,6 +417,8 @@ Un vrai terminal dans le bas de la fenêtre, écrit pour TwinPanel : les couleur
 - `Ctrl+F12` ouvre un autre terminal, dans un nouvel onglet. Le bouton **+** après les onglets propose tes programmes et tes serveurs SFTP / SCP.
 - Le bouton **⧉** d'un onglet le duplique : même programme ou même serveur, dans son dossier de départ. La copie porte un numéro dans son onglet, par exemple `serveur (2)`. Le clic droit sur un onglet propose aussi **Dupliquer** ; en côte à côte, tu choisis le côté de la copie.
 - Le clic droit sur un onglet propose **Reconnecter** pour un serveur, **Relancer** sur ce PC : le terminal repart dans le même onglet, dans son dossier de départ, par exemple après une coupure de connexion. L'onglet reste ouvert après une coupure et rappelle la marche à suivre. Le terminal repart à neuf : un programme lancé avant la coupure ne revient pas, sauf s'il tourne dans `tmux` ou `screen` sur le serveur. S'il semble encore en marche, TwinPanel demande confirmation, car ce qui s'y exécute est fermé.
+- **Renommer un onglet** : double-clic dessus, ou clic droit → **Renommer…**. Ton nom reste même si le programme change son titre ; un nom vide rend le nom automatique. Une copie garde son nom automatique.
+- **Épingler un onglet** : clic droit → **Épingler cet onglet** (**Détacher cet onglet** pour l'enlever). Il porte une punaise et se range au début de son côté. Sa croix demande confirmation, et il reste ouvert après `exit` ou si son serveur ne répond pas au démarrage : clic droit → **Relancer** ou **Reconnecter**. Nom et épingle sont gardés quand les terminaux sont rouverts au démarrage suivant.
 - Le bouton **Côte à côte** ou `Ctrl+Maj+F12` montre deux terminaux ensemble, avec une séparation à tirer. Chaque côté a ses onglets et son bouton **+**. S'il n'y a qu'un terminal, le second est sa copie. Clique dans un côté pour le rendre actif : il reçoit le clavier et les commandes enregistrées. `Alt+F12` passe d'un côté à l'autre. La largeur de la séparation est mémorisée. Le clic droit sur un onglet propose aussi **Déplacer** vers l'autre côté. En revenant à un seul côté, tous les terminaux restent ouverts.
 - Le terminal démarre dans le dossier du panneau actif.
 - Sur un serveur SFTP ou SCP, il ouvre un shell sur ce serveur, avec les mêmes identifiants, le même rebond et le même contrôle du serveur que le panneau.
@@ -438,7 +440,7 @@ Quand le clavier est dans le terminal, toutes les touches vont au programme qui 
 
 ### Commandes enregistrées
 
-Le bouton **Commandes** affiche ou cache un panneau à droite du terminal.
+Le bouton **Commandes** affiche ou cache un panneau à droite du terminal. Tire son bord gauche pour changer sa largeur : TwinPanel s'en souvient.
 
 - **Ajouter** : donne un nom et écris la commande, telle qu'elle doit être envoyée.
 - **Exécuter** lance la commande dans le terminal affiché. **Copier** la met dans le presse-papiers.

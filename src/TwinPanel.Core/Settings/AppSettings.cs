@@ -101,6 +101,10 @@ public sealed class SavedTerminalTab
     public bool Right { get; set; }
     /// <summary>Onglet affiché de son côté.</summary>
     public bool Shown { get; set; }
+    /// <summary>Nom donné par l'utilisateur ; vide : nom automatique.</summary>
+    public string CustomName { get; set; } = string.Empty;
+    /// <summary>Épinglé : au début de son côté, et protégé de la fermeture.</summary>
+    public bool Pinned { get; set; }
 }
 
 /// <summary>Les terminaux de la dernière fois, et l'état du panneau du bas.</summary>
@@ -325,6 +329,8 @@ public sealed class TerminalSettings
     /// <summary>Part de la largeur donnée au côté gauche, en côte à côte.</summary>
     public double IntegratedSplitRatio { get; set; } = 0.5;
     public bool CommandsPanelOpen { get; set; }
+    /// <summary>Largeur choisie du panneau des commandes.</summary>
+    public double CommandsPanelWidth { get; set; } = TwinPanel.Core.Terminal.TerminalCommandsWidth.Default;
     /// <summary>En clair dans les réglages, comme les boutons personnels : jamais de mot de passe ici.</summary>
     public List<SavedTerminalCommand> SavedCommands { get; set; } = [];
 }
