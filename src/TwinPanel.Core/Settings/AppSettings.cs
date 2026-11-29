@@ -93,6 +93,8 @@ public sealed class SavedTerminalTab
     public TerminalShell Shell { get; set; }
     /// <summary>Dossier de départ sur ce PC (terminal du PC).</summary>
     public string Directory { get; set; } = string.Empty;
+    /// <summary>Dernier dossier connu sur ce PC : on y revient s'il existe encore.</summary>
+    public string CurrentDirectory { get; set; } = string.Empty;
     /// <summary>Connexion du gestionnaire (terminal sur un serveur) ; null : terminal du PC.</summary>
     public Guid? ServerId { get; set; }
     /// <summary>Dossier de départ sur le serveur (null : dossier personnel).</summary>

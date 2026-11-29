@@ -163,6 +163,15 @@ public sealed class TerminalEmulator : IVtHandler
     /// <summary>Forme du curseur : 0 bloc, 1 souligné, 2 barre.</summary>
     public int CursorShape { get; private set; }
     public string Title { get; private set; } = string.Empty;
+
+    /// <summary>
+    /// Clé propre à ce terminal, connue du seul programme lancé par TwinPanel : sans elle, un texte affiché
+    /// ou un serveur ne peut pas annoncer un faux dossier. Nulle : aucun message de dossier n'est lu.
+    /// </summary>
+    public string? FolderKey { get; init; }
+
+    /// <summary>Dernier dossier annoncé par le programme.</summary>
+    public string? ReportedFolder { get; private set; }
     public bool IsAlternateScreen => _lines == _alternate;
     public bool ReverseVideo { get; private set; }
     public bool ApplicationCursorKeys { get; private set; }
@@ -984,6 +993,12 @@ public sealed class TerminalEmulator : IVtHandler
             // Les octets ont été gardés un par un : on recompose l'UTF-8 du titre.
             Title = Encoding.UTF8.GetString(Encoding.Latin1.GetBytes(text[(separator + 1)..]));
             TitleChanged?.Invoke();
+        }
+        else if (code == TerminalShells.FolderCode && FolderKey is { Length: > 0 } key
+                 && text.AsSpan(separator + 1).StartsWith(key + ";", StringComparison.Ordinal))
+        {
+            var folder = Encoding.UTF8.GetString(Encoding.Latin1.GetBytes(text[(separator + key.Length + 2)..]));
+            if (folder.Length > 0) ReportedFolder = folder;
         }
     }
 }

@@ -16,6 +16,12 @@ public interface ITerminalConnection : IDisposable
     void Start();
     void Write(ReadOnlySpan<byte> data);
     void Resize(int columns, int rows);
+
+    /// <summary>Clé des messages de dossier du programme lancé ; nulle s'il n'en envoie pas.</summary>
+    string? FolderKey => null;
+
+    /// <summary>Dossier courant lu dans le système ; nul si on ne peut pas le lire.</summary>
+    string? CurrentDirectory => null;
 }
 
 /// <summary>Un terminal en marche : l'écran virtuel, sa connexion, et le verrou qui les protège.</summary>
@@ -27,7 +33,7 @@ public sealed class TerminalSession : IDisposable
     public TerminalSession(ITerminalConnection connection, int columns, int rows, int historyLimit = 10_000)
     {
         _connection = connection;
-        Screen = new TerminalEmulator(columns, rows, historyLimit);
+        Screen = new TerminalEmulator(columns, rows, historyLimit) { FolderKey = connection.FolderKey };
         Screen.Reply += Send;
         Screen.TitleChanged += () => TitleChanged?.Invoke();
         connection.DataReceived += OnData;
@@ -38,6 +44,16 @@ public sealed class TerminalSession : IDisposable
     public object Gate { get; } = new();
     public TerminalEmulator Screen { get; }
     public bool IsClosed => Volatile.Read(ref _closed) != 0;
+
+    /// <summary>Dossier où se trouve le programme du PC ; nul s'il n'est pas connu (serveur, WSL, autre programme).</summary>
+    public string? CurrentDirectory
+    {
+        get
+        {
+            if (_connection.CurrentDirectory is { Length: > 0 } read) return read;
+            lock (Gate) return Screen.ReportedFolder;
+        }
+    }
 
     /// <summary>L'écran a changé. Arrive d'un autre fil d'exécution.</summary>
     public event Action? Changed;

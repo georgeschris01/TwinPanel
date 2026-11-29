@@ -358,6 +358,7 @@ public sealed class DialogService(Window owner) : IDialogService
         content.Children.Add(new TextBlock { Text = versionTitle, FontSize = 18, FontWeight = FontWeight.SemiBold });
         void Section(string header, IReadOnlyList<string> lines)
         {
+            if (lines.Count == 0) return;
             content.Children.Add(new TextBlock { Text = header, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 10, 0, 2) });
             foreach (var line in lines)
                 content.Children.Add(new TextBlock { Text = "•  " + line, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 0, 0, 0) });

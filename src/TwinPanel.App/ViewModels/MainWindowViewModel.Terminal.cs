@@ -222,12 +222,26 @@ public partial class MainWindowViewModel
         ApplyTerminalSettings();
         var tab = Terminal.Add(Path.GetFileName(directory.TrimEnd(Path.DirectorySeparatorChar)) is { Length: > 0 } name ? name : directory);
         tab.CopyNumber = family.Next();
-        tab.Saved = new SavedTerminalTab { Shell = shell, Directory = directory };
-        tab.Reopen = () => OpenLocalTerminalAsync(shell, directory, family);
-        tab.Restart = () => StartLocalTerminalAsync(tab, shell, directory);
+        // Le dossier de départ reste connu, même quand on rouvre dans le dernier dossier.
+        var start = restored is { Directory.Length: > 0 } ? restored.Directory : directory;
+        var saved = tab.Saved = new SavedTerminalTab { Shell = shell, Directory = start, CurrentDirectory = directory };
+        tab.Reopen = async () => await OpenLocalTerminalAsync(shell, await LastFolderAsync(tab, saved), family);
+        tab.Restart = async () =>
+        {
+            saved.CurrentDirectory = await LastFolderAsync(tab, saved);
+            await StartLocalTerminalAsync(tab, shell, saved.CurrentDirectory);
+        };
         ApplySaved(tab, restored);
         await StartLocalTerminalAsync(tab, shell, directory);
         return Terminal.Tabs.Contains(tab) ? tab : null;
+    }
+
+    /// <summary>Le dossier où se trouve ce terminal, sinon son dossier de départ. Un disque réseau absent peut répondre lentement : hors du fil de l'interface.</summary>
+    private static Task<string> LastFolderAsync(TerminalTabViewModel tab, SavedTerminalTab saved)
+    {
+        var current = tab.Session?.CurrentDirectory;
+        return Task.Run(() => TerminalTabRules.StartFolder(Directory.Exists, current, saved.CurrentDirectory, saved.Directory,
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
     }
 
     /// <summary>Un échec ferme l'onglet s'il est neuf et pas épinglé ; sinon il garde son écran.</summary>
@@ -285,7 +299,9 @@ public partial class MainWindowViewModel
                 if (tab.Saved is { } s)
                     saved.Tabs.Add(new SavedTerminalTab
                     {
-                        Shell = s.Shell, Directory = s.Directory, ServerId = s.ServerId, ServerDirectory = s.ServerDirectory,
+                        Shell = s.Shell, Directory = s.Directory,
+                        CurrentDirectory = s.ServerId is null ? tab.Session?.CurrentDirectory ?? s.CurrentDirectory : string.Empty,
+                        ServerId = s.ServerId, ServerDirectory = s.ServerDirectory,
                         Right = right, Shown = tab == shown, CustomName = tab.CustomName, Pinned = tab.IsPinned,
                     });
         return saved.Tabs.Count == 0 ? null : saved;
@@ -325,7 +341,6 @@ public partial class MainWindowViewModel
         }
 
         _pendingTerminals = null; // rouverts maintenant : ce qui est ouvert sera enregistré
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var reopened = new List<(SavedTerminalTab Saved, TerminalTabViewModel Tab)>();
         foreach (var right in new[] { false, true })
         {
@@ -341,7 +356,12 @@ public partial class MainWindowViewModel
                     StatusMessage = L.F("Reconnexion à {0}…", profile.Name);
                     tab = await OpenServerTerminalAsync(profile, t.ServerDirectory, restored: t);
                 }
-                else tab = await OpenLocalTerminalAsync(t.Shell, Directory.Exists(t.Directory) ? t.Directory : home, restored: t);
+                else
+                {
+                    var folder = await Task.Run(() => TerminalTabRules.StartFolder(Directory.Exists, t.CurrentDirectory, t.Directory,
+                        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
+                    tab = await OpenLocalTerminalAsync(t.Shell, folder, restored: t);
+                }
                 if (tab is not null) reopened.Add((t, tab));
             }
         }

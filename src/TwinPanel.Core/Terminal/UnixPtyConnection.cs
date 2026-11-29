@@ -26,6 +26,8 @@ public sealed class UnixPtyConnection : ITerminalConnection
     private int _master = -1;
     private int _process;
     private int _disposed;
+    private volatile bool _exited;
+    private volatile string? _directory;
 
     public UnixPtyConnection(string program, IReadOnlyList<string> arguments, string? workingDirectory, int columns, int rows)
     {
@@ -34,6 +36,23 @@ public sealed class UnixPtyConnection : ITerminalConnection
         _workingDirectory = workingDirectory;
         _columns = columns;
         _rows = rows;
+    }
+
+    /// <summary>Dossier du shell, lu dans le système ; une fois le shell terminé, le dernier connu.</summary>
+    public string? CurrentDirectory
+    {
+        get
+        {
+            if (_process <= 0 || _exited) return _directory;
+            try
+            {
+                var read = File.ResolveLinkTarget($"/proc/{_process}/cwd", returnFinalTarget: false)?.FullName;
+                // Terminé pendant la lecture : ce numéro de processus n'est plus forcément le nôtre.
+                if (read is not null && !_exited) _directory = read;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            return _directory;
+        }
     }
 
     public event Action<byte[], int>? DataReceived;
@@ -143,11 +162,18 @@ public sealed class UnixPtyConnection : ITerminalConnection
         int master = _master;
         var wait = new Native.PollEntry { File = master, Wanted = Native.Readable };
         // On regarde régulièrement si le terminal a été fermé : fermer la console pendant une lecture ne réveillerait pas celle-ci.
+        bool news = true;
         while (Volatile.Read(ref _disposed) == 0)
         {
             wait.Happened = 0;
             int ready = Native.poll(ref wait, 1, 200);
-            if (ready == 0) continue;
+            if (ready == 0)
+            {
+                // Le programme vient de se taire : le dossier est retenu maintenant, il ne se lira plus après « exit ».
+                if (news) _ = CurrentDirectory;
+                news = false;
+                continue;
+            }
             if (ready < 0)
             {
                 if (Marshal.GetLastPInvokeError() == Native.Interrupted) continue;
@@ -156,6 +182,7 @@ public sealed class UnixPtyConnection : ITerminalConnection
             nint read = Native.read(master, buffer, buffer.Length);
             if (read > 0)
             {
+                news = true;
                 DataReceived?.Invoke(buffer, (int)read);
                 continue;
             }
@@ -174,6 +201,7 @@ public sealed class UnixPtyConnection : ITerminalConnection
     private void WaitForExit()
     {
         while (Native.waitpid(_process, out _, 0) < 0 && Marshal.GetLastPInvokeError() == Native.Interrupted) { }
+        _exited = true;
         // Laisse arriver les derniers messages du programme.
         Thread.Sleep(100);
         if (Volatile.Read(ref _disposed) == 0) Closed?.Invoke(null);

@@ -60,7 +60,13 @@ public static class TerminalShells
     /// <summary>La connexion qui convient au système.</summary>
     public static ITerminalConnection Connect(TerminalSettings settings, string directory, int columns, int rows)
     {
-        if (OperatingSystem.IsWindows()) return new ConPtyConnection(CommandLine(settings), directory, columns, rows);
+        if (OperatingSystem.IsWindows())
+        {
+            var key = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+            var program = Program(settings, File.Exists);
+            return new ConPtyConnection(CommandLine(settings, folderKey: key), directory, columns, rows, key,
+                Is(program, "cmd") ? new Dictionary<string, string> { ["PROMPT"] = CmdPrompt(key, Environment.GetEnvironmentVariable("PROMPT")) } : null);
+        }
         if (OperatingSystem.IsLinux()) return new UnixPtyConnection(LinuxProgram(settings), [], directory, columns, rows);
         throw new PlatformNotSupportedException();
     }
@@ -69,23 +75,49 @@ public static class TerminalShells
     /// Ligne de commande à lancer. Si le programme choisi n'existe plus, on prend le premier qui marche
     /// (PowerShell, puis cmd) plutôt que de laisser un terminal vide.
     /// </summary>
-    public static string CommandLine(TerminalSettings settings, Func<string, bool>? exists = null)
+    public static string CommandLine(TerminalSettings settings, Func<string, bool>? exists = null, string? folderKey = null)
     {
-        exists ??= File.Exists;
-        if (settings.IntegratedShell == TerminalShell.Custom)
-        {
-            var custom = settings.IntegratedShellPath.Trim().Trim('"');
-            if (custom.Length > 0 && exists(custom)) return Quote(custom);
-        }
-        else if (Find(settings.IntegratedShell, exists) is { } chosen) return Build(settings.IntegratedShell, chosen);
-
-        foreach (var shell in new[] { TerminalShell.PowerShell, TerminalShell.Cmd })
-            if (Find(shell, exists) is { } fallback) return Build(shell, fallback);
-        return "cmd.exe";
+        var program = Program(settings, exists ?? File.Exists);
+        bool custom = settings.IntegratedShell == TerminalShell.Custom && program == CustomPath(settings);
+        var line = Quote(program);
+        if (!Is(program, "powershell") && !Is(program, "pwsh")) return line;
+        if (!custom) line += " -NoLogo";
+        return folderKey is null ? line : $"{line} -NoExit -Command \"{PowerShellPrompt(folderKey)}\"";
     }
 
-    private static string Build(TerminalShell shell, string file) =>
-        shell is TerminalShell.PowerShell or TerminalShell.PowerShell7 ? Quote(file) + " -NoLogo" : Quote(file);
+    /// <summary>Message invisible par lequel PowerShell et cmd disent leur dossier, à chaque invite. Numéro propre à TwinPanel.</summary>
+    public const string FolderCode = "7717";
+
+    /// <summary>
+    /// Ajouté à l'invite de PowerShell après le profil de l'utilisateur, qui n'est pas modifié : son invite est appelée telle quelle.
+    /// Sans guillemets doubles : ce texte est lui-même entre guillemets dans la ligne de commande.
+    /// </summary>
+    internal static string PowerShellPrompt(string key) =>
+        "$global:__TwinPanelPrompt = $function:prompt; function global:prompt { $t = & $global:__TwinPanelPrompt; "
+        + $"try {{ $Host.UI.Write([char]27 + ']{FolderCode};{key};' + $ExecutionContext.SessionState.Path.CurrentFileSystemLocation.ProviderPath + [char]27 + '\\') }} catch {{ }}; $t }}";
+
+    /// <summary>Invite de cmd : le message, puis l'invite habituelle.</summary>
+    internal static string CmdPrompt(string key, string? usual) =>
+        $"$e]{FolderCode};{key};$P$e\\{(string.IsNullOrEmpty(usual) ? "$P$G" : usual)}";
+
+    private static bool Is(string program, string name) =>
+        string.Equals(Path.GetFileNameWithoutExtension(program), name, StringComparison.OrdinalIgnoreCase);
+
+    private static string CustomPath(TerminalSettings settings) => settings.IntegratedShellPath.Trim().Trim('"');
+
+    private static string Program(TerminalSettings settings, Func<string, bool> exists)
+    {
+        if (settings.IntegratedShell == TerminalShell.Custom)
+        {
+            var custom = CustomPath(settings);
+            if (custom.Length > 0 && exists(custom)) return custom;
+        }
+        else if (Find(settings.IntegratedShell, exists) is { } chosen) return chosen;
+
+        foreach (var shell in new[] { TerminalShell.PowerShell, TerminalShell.Cmd })
+            if (Find(shell, exists) is { } fallback) return fallback;
+        return "cmd.exe";
+    }
 
     private static string Quote(string file) => file.Contains(' ', StringComparison.Ordinal) ? $"\"{file}\"" : file;
 }

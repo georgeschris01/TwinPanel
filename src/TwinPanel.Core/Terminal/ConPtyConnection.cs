@@ -18,6 +18,7 @@ public sealed class ConPtyConnection : ITerminalConnection
     private readonly string? _workingDirectory;
     private readonly int _columns;
     private readonly int _rows;
+    private readonly IReadOnlyDictionary<string, string>? _variables;
     private readonly object _gate = new();
 
     private nint _console;
@@ -26,13 +27,19 @@ public sealed class ConPtyConnection : ITerminalConnection
     private SafeFileHandle? _process;
     private int _disposed;
 
-    public ConPtyConnection(string commandLine, string? workingDirectory, int columns, int rows)
+    /// <param name="variables">Variables d'environnement ajoutées ou remplacées pour ce programme seulement.</param>
+    public ConPtyConnection(string commandLine, string? workingDirectory, int columns, int rows,
+        string? folderKey = null, IReadOnlyDictionary<string, string>? variables = null)
     {
         _commandLine = commandLine;
         _workingDirectory = workingDirectory;
         _columns = columns;
         _rows = rows;
+        FolderKey = folderKey;
+        _variables = variables;
     }
+
+    public string? FolderKey { get; }
 
     public event Action<byte[], int>? DataReceived;
     public event Action<string?>? Closed;
@@ -74,6 +81,7 @@ public sealed class ConPtyConnection : ITerminalConnection
         nint size = 0;
         Native.InitializeProcThreadAttributeList(0, 1, 0, ref size);
         nint attributes = Marshal.AllocHGlobal(size);
+        nint environment = _variables is null ? 0 : Marshal.StringToHGlobalUni(EnvironmentBlock(Environment.GetEnvironmentVariables(), _variables));
         try
         {
             Check(Native.InitializeProcThreadAttributeList(attributes, 1, 0, ref size));
@@ -86,13 +94,26 @@ public sealed class ConPtyConnection : ITerminalConnection
                     AttributeList = attributes,
                 };
                 Check(Native.CreateProcessW(null, _commandLine, 0, 0, false, Native.ExtendedStartupInfo | Native.UnicodeEnvironment,
-                    0, _workingDirectory, ref info, out var created));
+                    environment, _workingDirectory, ref info, out var created));
                 Native.CloseHandle(created.Thread);
                 return new SafeFileHandle(created.Process, ownsHandle: true);
             }
             finally { Native.DeleteProcThreadAttributeList(attributes); }
         }
-        finally { Marshal.FreeHGlobal(attributes); }
+        finally
+        {
+            Marshal.FreeHGlobal(attributes);
+            Marshal.FreeHGlobal(environment);
+        }
+    }
+
+    /// <summary>Variables comme Windows les attend : triées, chacune finie par un caractère nul, et un de plus à la fin.</summary>
+    internal static string EnvironmentBlock(System.Collections.IDictionary current, IReadOnlyDictionary<string, string> changes)
+    {
+        var all = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (System.Collections.DictionaryEntry variable in current) all[(string)variable.Key] = (string?)variable.Value ?? string.Empty;
+        foreach (var (name, value) in changes) all[name] = value;
+        return string.Concat(all.Select(v => $"{v.Key}={v.Value}\0")) + "\0";
     }
 
     private void ReadLoop()

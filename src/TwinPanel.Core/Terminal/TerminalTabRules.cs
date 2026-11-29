@@ -23,5 +23,9 @@ public static class TerminalTabRules
     /// <summary>Place d'un onglet qu'on vient d'épingler (dernier des épinglés) ou de détacher (premier des autres).</summary>
     public static int IndexAfterPinChange(IReadOnlyList<bool> othersPinned) => PinnedCount(othersPinned);
 
+    /// <summary>Premier de ces dossiers qui existe encore (dernier dossier, dossier de départ, dossier personnel) ; sinon le dernier de la liste.</summary>
+    public static string StartFolder(Func<string, bool> exists, params string?[] folders) =>
+        folders.FirstOrDefault(f => !string.IsNullOrEmpty(f) && exists(f)) ?? folders[^1] ?? string.Empty;
+
     private static int PinnedCount(IReadOnlyList<bool> pinned) => pinned.TakeWhile(p => p).Count();
 }
