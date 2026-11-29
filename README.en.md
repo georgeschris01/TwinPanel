@@ -25,7 +25,7 @@ A free, modern and complete two-panel file manager. For Windows and for Linux. I
 
 **[TwinPanel for Windows](../../releases/latest)** (installer, or portable `.zip` version to unzip, for example on a USB stick: see the « Portable version » chapter).
 
-**[TwinPanel for Linux](../../releases/tag/linux-v0.1.16)**: `.deb` package for Debian and Ubuntu, `.rpm` package for Fedora, or AppImage. Tested on Debian 13 with KDE, and on Ubuntu 26.04 and Fedora 45 with GNOME.
+**[TwinPanel for Linux](../../releases/tag/linux-v0.1.15)**: `.deb` package for Debian and Ubuntu, `.rpm` package for Fedora, or AppImage. Tested on Debian 13 with KDE, and on Ubuntu 26.04 and Fedora 45 with GNOME.
 
 ```
 sudo apt install ./twinpanel_*_amd64.deb     # Debian, Ubuntu
@@ -485,6 +485,24 @@ Everything is set in ≡ → Tools → Options.
 | Backup | Settings, list of connections and open tabs in a single file, as you choose |
 | Synchronization | Encrypted configuration shared between your machines, contents as you choose |
 | Security | Vault master password, recovery code, forgotten master password |
+| Updates | Looking for new versions, stable or pre-release |
+
+### Updating TwinPanel
+
+At the first start, TwinPanel asks whether it may look for new versions: at startup, once a day at most. To look right away: ≡ → Help → **Check for updates**.
+
+When a newer version exists, there are four buttons: **Update**, **See what's new**, **Skip this version**, **Later**. “Update” downloads it, verifies it, installs it and restarts TwinPanel. It does not start during a copy or a transfer, nor while a file changed in the editor is not saved; open terminals are closed.
+
+| Installation | What happens |
+|---|---|
+| Windows, installer | The installer runs on its own; Windows asks for permission |
+| Windows, portable version | The program is replaced; the `Data` folder is never touched |
+| Linux, `.deb` or `.rpm` | The system asks for your password; TwinPanel does not see it |
+| Linux, AppImage | The AppImage file is replaced, under the same name |
+
+**Versions offered** (Options → Updates): **Stable**, the finished versions, or **Pre-releases**, also the test versions, where some bugs may remain. TwinPanel never goes back to an older version: from a pre-release, it waits for a newer stable version.
+
+Each update is signed by the author of TwinPanel. A file whose signature or fingerprint does not match is refused, and nothing is installed.
 
 **Interface size** (Options → View, from 60 to 200 %): makes all of TwinPanel larger or smaller (windows, menus, button bar, tooltips), on top of the Windows or desktop scaling. Icons and text stay sharp at every size; below 75 %, the text becomes very small. The change applies right away, without restarting. **File icon size** (small, medium, large, very large): icons of the panels and of the search, the rows grow with them. To enlarge only the text of the lists: `Ctrl` + mouse wheel.
 
@@ -514,7 +532,8 @@ TwinPanel's portable version for Windows runs without installation, for example 
 
 ### Updating
 
-- Unzip the new version over the old one, or into a new folder where you copy the `Data` folder. The `Data` folder is never in the `.zip`: your settings stay.
+- The easiest way: ≡ → Help → **Check for updates**. TwinPanel replaces the program itself.
+- By hand: unzip the new version over the old one, or into a new folder where you copy the `Data` folder. The `Data` folder is never in the `.zip`: your settings stay.
 
 ### Read-only stick
 
@@ -614,7 +633,7 @@ That is the default setting. Increase “Simultaneous transfers” in Options �
 
 ### Does TwinPanel connect to the Internet?
 
-Only for what you ask it to do (your server connections), and when you open “About”: TwinPanel reads there, from GitHub, the total downloads of TwinPanel for your system (Windows or Linux, all versions). Nothing is sent: no settings, no files, no identifier. Without Internet, the line simply says the number is unavailable.
+Only for what you ask it to do (your server connections), to look for a new version if you agreed to it (the public GitHub page, once a day at most), and when you open “About”: TwinPanel reads there, from GitHub, the total downloads of TwinPanel for your system (Windows or Linux, all versions). Nothing is sent: no settings, no files, no identifier. Without Internet, the line simply says the number is unavailable.
 
 ### What changed in this version?
 

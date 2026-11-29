@@ -5,7 +5,7 @@ namespace TwinPanel.Core.About;
 /// <summary>
 /// Nouveautés de la version installée (fenêtre « À propos » → « Nouveautés de cette version »).
 /// À réécrire à chaque nouvelle version : seulement ce qui a changé depuis la précédente.
-/// Version actuelle : Windows 0.8.12, Linux 0.1.16.
+/// Version actuelle : Windows 0.8.13, Linux 0.1.17.
 /// </summary>
 public static class ReleaseNotes
 {
@@ -15,8 +15,7 @@ public static class ReleaseNotes
     /// <summary>Nouvelles fonctionnalités. windows : faux sous Linux (les lignes propres à Windows sont retirées).</summary>
     public static IReadOnlyList<string> Features(bool windows) =>
     [
-        L.T("Onglets des terminaux : les renommer (double-clic ou clic droit) et les épingler (clic droit) ; un onglet épinglé reste au début, demande confirmation avant de se fermer et reste ouvert après « exit ». Nom et épingle sont gardés au démarrage suivant."),
-        L.T("Panneau « Commandes » du terminal : sa largeur se règle en tirant son bord gauche, elle est gardée."),
-        L.T("Terminaux de ce PC : au démarrage suivant, chacun revient dans le dernier dossier où il se trouvait, disque compris (PowerShell, PowerShell 7, cmd, shell de Linux). « Relancer » et « Dupliquer » partent aussi de ce dossier."),
+        L.T("Mise à jour automatique : TwinPanel propose les nouvelles versions, les télécharge, les vérifie et les installe en un clic. Chaque fichier est signé par l'auteur."),
+        L.T("Options → Mises à jour : versions stables ou préversions (versions de test), recherche au démarrage ou seulement à la demande (≡ → Aide → Rechercher une mise à jour)."),
     ];
 }

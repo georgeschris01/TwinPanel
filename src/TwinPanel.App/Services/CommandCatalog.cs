@@ -98,6 +98,7 @@ public static class CommandCatalog
         // Aide
         new("ShowHelp", L.T("Guide d'utilisation"), L.T("Aide"), "F1"),
         new("ShowShortcutsHelp", L.T("Liste des raccourcis clavier"), L.T("Aide"), ""),
+        new("CheckForUpdates", L.T("Rechercher une mise à jour"), L.T("Aide"), ""),
         new("ShowAbout", L.T("À propos de TwinPanel"), L.T("Aide"), ""),
     ];
 

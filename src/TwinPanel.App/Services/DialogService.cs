@@ -743,6 +743,43 @@ public sealed class DialogService(Window owner) : IDialogService
         return files.Count > 0 ? files[0].TryGetLocalPath() : null;
     }
 
+    public async Task<bool> RunWithProgressAsync(string title, string message, Func<IProgress<double>, CancellationToken, Task> work, bool canCancel = true)
+    {
+        var dialog = CreateWindow(title);
+        using var cts = new CancellationTokenSource();
+        var bar = new ProgressBar { Minimum = 0, Maximum = 1, IsIndeterminate = true, MinWidth = 400 };
+        var text = new TextBlock { Text = message };
+        var cancel = new Button { Content = L.T("Annuler"), MinWidth = 90, IsVisible = canCancel };
+        cancel.Click += (_, _) => cts.Cancel();
+        dialog.Content = Layout(text, bar, Buttons(cancel));
+        bool finished = false;
+        // Fermer la fenêtre = annuler : elle ne disparaît qu'une fois le travail vraiment arrêté.
+        dialog.Closing += (_, e) =>
+        {
+            if (finished) return;
+            e.Cancel = true;
+            if (canCancel) cts.Cancel();
+        };
+        Exception? error = null;
+        dialog.Opened += async (_, _) =>
+        {
+            var progress = new Progress<double>(p =>
+            {
+                bar.IsIndeterminate = false;
+                bar.Value = p;
+                text.Text = $"{message} {p:P0}";
+            });
+            try { await work(progress, cts.Token); }
+            catch (Exception ex) { error = ex; }
+            finished = true;
+            dialog.Close();
+        };
+        await dialog.ShowDialog(owner);
+        if (error is OperationCanceledException && cts.IsCancellationRequested) return false;
+        if (error is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
+        return true;
+    }
+
     private async Task<object?> ShowButtonsAsync(string title, string message, params (string Label, object? Value)[] choices)
     {
         var dialog = CreateWindow(title);

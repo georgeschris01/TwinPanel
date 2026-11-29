@@ -47,6 +47,7 @@ public partial class MainWindow : Window
             LeftPanel.FocusList();
             await vm.OfferFirstStartSyncAsync();
             await vm.OfferPendingTransfersAsync();
+            await vm.OfferUpdateAsync(Environment.GetCommandLineArgs().Contains(TwinPanel.App.Services.UpdateService.FailedArgument));
         };
         Activated += (_, _) => Vm?.SetAppActive(true);
         Deactivated += (_, _) => Vm?.SetAppActive(false);
@@ -83,6 +84,12 @@ public partial class MainWindow : Window
             vm.RestartRequested += (_, _) =>
             {
                 Program.RestartAfterExit = true;
+                Close();
+            };
+            vm.UpdateExitRequested += (_, restart) =>
+            {
+                Program.RestartAfterExit = restart;
+                _closeConfirmed = true; // rien en cours : contrôlé avant l'installation
                 Close();
             };
             vm.AppearanceChanged += (_, _) => ApplyAppearance();

@@ -1258,9 +1258,7 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private Task ShowAbout()
     {
-        // Le numéro complet, pour que « beta » reste visible ; ce qui suit « + » est la référence du commit.
-        var version = (System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(MainWindowViewModel).Assembly)?.InformationalVersion ?? "?").Split('+')[0];
-        return _dialogs.ShowAboutAsync($"TwinPanel {version}",
+        return _dialogs.ShowAboutAsync($"TwinPanel {UpdateService.VersionText}",
             L.T("Gestionnaire de fichiers à deux panneaux, gratuit.\nCréé par chrypox, avec l'aide de l'IA Claude Code."),
             [$".NET {Environment.Version} — {Environment.OSVersion.VersionString}", (AppPaths.IsPortable ? L.T("Version portable — ") : string.Empty) + L.F("Réglages : {0}", AppPaths.DataDirectory)],
             DownloadsTextAsync);

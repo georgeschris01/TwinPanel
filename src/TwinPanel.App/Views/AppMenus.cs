@@ -198,7 +198,7 @@ public static class AppMenus
         items.Add(tools);
 
         var help = Sub(L.T("Aide"));
-        Add(help.Items, Cmd(vm, "ShowHelp", L.T("Guide d'utilisation…")), Cmd(vm, "ShowShortcutsHelp", L.T("Raccourcis clavier…")), Cmd(vm, "ShowAbout"));
+        Add(help.Items, Cmd(vm, "ShowHelp", L.T("Guide d'utilisation…")), Cmd(vm, "ShowShortcutsHelp", L.T("Raccourcis clavier…")), Cmd(vm, "CheckForUpdates", L.T("Rechercher une mise à jour…")), Cmd(vm, "ShowAbout"));
         items.Add(help);
     }
 

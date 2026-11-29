@@ -69,7 +69,7 @@ Type: filesandordirs; Name: "{app}\lib"
 
 [Files]
 ; Seulement le programme : aucun réglage, connexion, mot de passe ni journal (double sécurité, ils ne sont de toute façon pas dans publish).
-Source: "..\publish\win-x64\*"; DestDir: "{app}"; Excludes: "*.log,settings*.json,connections*.json,secrets.dat,known_hosts*.json,history.json,transfers.json*,sync-profiles.json,*.twinpanel-part,*.pdb"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\publish\win-x64\*"; DestDir: "{app}"; Excludes: "*.log,settings*.json,connections*.json,secrets.dat,known_hosts*.json,history.json,transfers.json*,sync-profiles.json,updates.json,*.twinpanel-part,*.pdb"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\COMPOSANTS.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.en.md"; DestDir: "{app}"; Flags: ignoreversion
@@ -85,6 +85,8 @@ Name: "{autodesktop}\TwinPanel"; Filename: "{app}\TwinPanel.exe"; Tasks: desktop
 
 [Run]
 Filename: "{app}\TwinPanel.exe"; Description: "{cm:LaunchProgram,TwinPanel}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+; Mise à jour lancée par TwinPanel lui-même : il est relancé à la fin, sous le compte de l'utilisateur.
+Filename: "{app}\TwinPanel.exe"; Flags: nowait runasoriginaluser; Check: IsSelfUpdate
 
 [Code]
 const
@@ -164,6 +166,42 @@ begin
   ExtractTemporaryFile(FileName);
   WizardForm.WizardBitmapImage.PngImage.LoadFromFile(ExpandConstant('{tmp}\' + FileName));
   WizardForm.WizardBitmapImage2.PngImage.LoadFromFile(ExpandConstant('{tmp}\' + FileName));
+end;
+
+{ ---- Mise à jour lancée par TwinPanel (/TWINPANELPID=numéro) : il attend le repère, se ferme, et Setup continue. ---- }
+function OpenProcess(Access: Cardinal; Inherit: Boolean; Pid: Cardinal): THandle;
+  external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(Handle: THandle; Milliseconds: Cardinal): Cardinal;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(Handle: THandle): Boolean;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+function TwinPanelPid: Integer;
+begin
+  Result := StrToIntDef(ExpandConstant('{param:TWINPANELPID|0}'), 0);
+end;
+
+function IsSelfUpdate: Boolean;
+begin
+  Result := WizardSilent and (TwinPanelPid > 0);
+end;
+
+function InitializeSetup: Boolean;
+var
+  Process: THandle;
+begin
+  Result := True;
+  if TwinPanelPid > 0 then
+  begin
+    { SYNCHRONIZE : seulement attendre sa fin. Ouvert avant le repère, pour ne pas attendre un autre programme. }
+    Process := OpenProcess($00100000, False, TwinPanelPid);
+    CreateMutex('TwinPanelUpdate-' + IntToStr(TwinPanelPid));
+    if Process <> 0 then
+    begin
+      WaitForSingleObject(Process, 60000);
+      CloseHandle(Process);
+    end;
+  end;
 end;
 
 procedure InitializeWizard;

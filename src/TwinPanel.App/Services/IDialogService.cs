@@ -42,6 +42,8 @@ public interface IDialogService
     /// Le bouton de validation n'est actif que si une case au moins est cochée.
     /// </summary>
     Task<bool[]?> ChooseItemsAsync(string title, string message, IReadOnlyList<(string Label, bool Checked, bool Enabled)> items, string okLabel);
+    /// <summary>Travail long dans une petite fenêtre avec sa progression (de 0 à 1 ; rien d'annoncé : barre qui défile). Faux : annulé.</summary>
+    Task<bool> RunWithProgressAsync(string title, string message, Func<IProgress<double>, CancellationToken, Task> work, bool canCancel = true);
     /// <summary>Affiche un message long (liste) avec un bouton OK.</summary>
     Task ShowListAsync(string title, string message, IReadOnlyList<string> lines);
     /// <summary>Visionneuse intégrée (fenêtre non modale).</summary>

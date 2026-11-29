@@ -13,6 +13,12 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        _ = Environment.ProcessPath; // gardé en mémoire : sous Linux, il change quand une mise à jour remplace le programme
+        if (args is [Services.UpdateService.ApplyArgument, _, _])
+        {
+            Services.UpdateService.ApplyPortable(args);
+            return;
+        }
         NativeLibraries.UseLibFolder(); // avant tout : les bibliothèques natives de la version publiée sont dans « lib »
         AppDomain.CurrentDomain.UnhandledException += (_, e) => CrashLog.Write(e.ExceptionObject as Exception, fatal: true);
         TaskScheduler.UnobservedTaskException += (_, e) => { CrashLog.Write(e.Exception, fatal: false); e.SetObserved(); };

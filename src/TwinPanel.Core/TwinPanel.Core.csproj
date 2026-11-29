@@ -28,5 +28,7 @@
     <Using Include="TwinPanel.Core.Localization" />
     <!-- Traductions anglaises de l'interface. -->
     <EmbeddedResource Include="Localization\en.json" LogicalName="TwinPanel.Core.Localization.en.json" />
+    <!-- Clé publique des mises à jour (créée par creer-cle.bat) ; absente : mises à jour désactivées. -->
+    <EmbeddedResource Include="Updates\update-public-key.pem" LogicalName="TwinPanel.Core.Updates.update-public-key.pem" Condition="Exists('Updates\update-public-key.pem')" />
   </ItemGroup>
 </Project>

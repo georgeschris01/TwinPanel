@@ -3,7 +3,7 @@
 Tout ce que TwinPanel utilise et qui ne vient pas de nous, ainsi que le plan de nos propres modules.
 **À mettre à jour à chaque ajout, retrait ou changement de version** (le journal note aussi chaque changement).
 
-Dernière mise à jour : 29/11/2026 (Windows 0.8.12 ; Linux 0.1.16).
+Dernière mise à jour : 29/11/2026 (Windows 0.8.13 ; Linux 0.1.17).
 
 ---
 
@@ -188,6 +188,7 @@ Les licences des bibliothèques livrées sont **permissives** (MIT, BSD, Apache 
 | `Remote/OneAtATimePrompts.cs` | Serveurs connectés en même temps au démarrage : leurs questions (empreinte, mot de passe, phrase secrète, mot de passe maître) une à la fois ; mot de passe maître demandé une seule fois. |
 | `About/DownloadCount.cs` | « À propos » : total des téléchargements pour le système utilisé (Windows : `.exe` ; Linux : `.deb`, `.rpm`, AppImage), toutes Releases, lu sur l'API publique de GitHub (sans compte ; seul l'en-tête « TwinPanel » est envoyé ; 5 s au plus par page). |
 | `About/ReleaseNotes.cs` | « À propos » → Nouveautés de cette version : corrections de bug et nouvelles fonctionnalités, à réécrire à chaque version. |
+| `Updates/` | Mises à jour : `AppVersion` (ordre des versions), `UpdateFeed` (Releases GitHub, canal, téléchargement, taille et SHA-256), `UpdateManifest` / `UpdateSignature` (liste signée ECDSA P-256, clé publique `update-public-key.pem`), `PortableSwap` (remplacement du portable), `LinuxPackageInstall` (pkexec), `UpdateTarget` (sorte d'installation), `UpdateSettings` (`updates.json`, propre à la machine). Côté appli : `Services/UpdateService.cs`, `MainWindowViewModel.Updates.cs`. Outil de l'auteur, jamais livré : `tools/TwinPanel.ReleaseSigner` (`creer-cle.bat`, `signer-version.bat`). |
 | `Selection/MaskMatcher.cs` | Masques `*.jpg;*.png \| *.tmp`. |
 | `Operations/` | Taille des dossiers, renommage multiple (masques, compteur, regex, annulation). |
 | `Search/` | Recherche (nom, texte, taille, date), doublons, vue à plat (`FlatListing`) ; `DocumentText` : vrai texte des PDF, epub, Word, Excel, PowerPoint, OpenDocument. |

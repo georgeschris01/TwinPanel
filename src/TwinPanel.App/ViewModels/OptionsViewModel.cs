@@ -9,6 +9,7 @@ using TwinPanel.App.Services;
 using TwinPanel.Core;
 using TwinPanel.Core.Customization;
 using TwinPanel.Core.Remote;
+using TwinPanel.Core.Updates;
 using TwinPanel.Core.Settings;
 using TwinPanel.Core.Tools;
 // Alias : les propriétés TerminalKind et SizeDisplay de cette fenêtre cachent les types du même nom.
@@ -274,7 +275,7 @@ public partial class OptionsViewModel : ObservableObject
     private IOptionsHost? _host;
 
     public static IReadOnlyList<string> Pages { get; } =
-        ["Display", "Colors", "Behavior", "Startup", "Shortcuts", "ButtonBar", "StartMenu", "Editors", "Terminal", "Backup", "Sync", "Security"];
+        ["Display", "Colors", "Behavior", "Startup", "Shortcuts", "ButtonBar", "StartMenu", "Editors", "Terminal", "Backup", "Sync", "Security", "Updates"];
 
     public OptionsViewModel(AppSettings settings, ConnectionStore? connections, IDialogService dialogs, string? page = null)
     {
@@ -287,6 +288,7 @@ public partial class OptionsViewModel : ObservableObject
         Fonts = BuildFontList();
         HangWatchdog.Step($"Options : {Fonts.Count} polices ; chargement des réglages");
         LoadFrom(settings);
+        LoadUpdates();
         if (connections is not null) SyncFolder = SyncState.Load(connections.Directory).Folder;
         RefreshVault();
         HangWatchdog.Step("Options : réglages chargés");
@@ -465,6 +467,32 @@ public partial class OptionsViewModel : ObservableObject
     [ObservableProperty] private Choice<RemoteTabsRestore> _terminalTabs = TerminalTabChoices[0];
     [ObservableProperty] private string _leftPath = string.Empty;
     [ObservableProperty] private string _rightPath = string.Empty;
+
+    // ---- Mises à jour (updates.json, propre à cette machine : pas dans la copie des réglages)
+    public static IReadOnlyList<Choice<UpdateChannel>> UpdateChannelChoices { get; } =
+        [new(UpdateChannel.Stable, L.T("Stable (recommandé)")), new(UpdateChannel.Preview, L.T("Préversions (versions de test)"))];
+    [ObservableProperty] private bool _updateAutoCheck;
+    [ObservableProperty] private Choice<UpdateChannel> _updateVersions = UpdateChannelChoices[0];
+    public bool CanUpdate => UpdateService.IsSupported;
+    public bool CannotUpdate => !UpdateService.IsSupported;
+    public string UpdateVersion => L.F("Version installée : {0}", UpdateService.VersionText);
+
+    private void LoadUpdates()
+    {
+        var u = UpdateSettings.Load(AppPaths.DataDirectory);
+        UpdateAutoCheck = u.AutoCheck == true;
+        UpdateVersions = UpdateChannelChoices.First(c => c.Value == u.Channel);
+    }
+
+    private void SaveUpdates()
+    {
+        var u = UpdateSettings.Load(AppPaths.DataDirectory);
+        if (u.AutoCheck == true == UpdateAutoCheck && u.Channel == UpdateVersions.Value) return; // rien changé : la question reste à poser
+        if (u.Channel != UpdateVersions.Value) u.LastCheckUtc = default; // nouveau canal : cherché au prochain démarrage
+        u.AutoCheck = UpdateAutoCheck;
+        u.Channel = UpdateVersions.Value;
+        u.Save(AppPaths.DataDirectory);
+    }
 
     // ---- Raccourcis
     public ObservableCollection<ShortcutRow> AllShortcuts { get; } = [];
@@ -799,6 +827,7 @@ public partial class OptionsViewModel : ObservableObject
         }
 
         SaveTo(_settings);
+        SaveUpdates();
         return true;
     }
 

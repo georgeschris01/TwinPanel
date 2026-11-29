@@ -25,7 +25,7 @@ Gestionnaire de fichiers à deux panneaux, gratuit, moderne et complet. Pour Win
 
 **[TwinPanel pour Windows](../../releases/latest)** (installateur, ou version portable `.zip` à décompresser, par exemple sur une clé USB : voir le chapitre « Version portable »).
 
-**[TwinPanel pour Linux](../../releases/tag/linux-v0.1.16)** : paquet `.deb` pour Debian et Ubuntu, paquet `.rpm` pour Fedora, ou AppImage. Testée sur Debian 13 avec KDE, Ubuntu 26.04 et Fedora 45 avec GNOME.
+**[TwinPanel pour Linux](../../releases/tag/linux-v0.1.15)** : paquet `.deb` pour Debian et Ubuntu, paquet `.rpm` pour Fedora, ou AppImage. Testée sur Debian 13 avec KDE, Ubuntu 26.04 et Fedora 45 avec GNOME.
 
 ```
 sudo apt install ./twinpanel_*_amd64.deb     # Debian, Ubuntu
@@ -485,6 +485,24 @@ Tout se règle dans ≡ → Outils → Options.
 | Sauvegarde | Réglages, liste des connexions et onglets ouverts dans un seul fichier, au choix |
 | Synchronisation | Configuration chiffrée partagée entre vos machines, contenu au choix |
 | Sécurité | Mot de passe maître du coffre, code de secours, mot de passe maître oublié |
+| Mises à jour | Chercher les nouvelles versions, stables ou préversions |
+
+### Mettre à jour TwinPanel
+
+Au premier démarrage, TwinPanel demande s'il peut chercher les nouvelles versions : au démarrage, une fois par jour au plus. Pour chercher tout de suite : ≡ → Aide → **Rechercher une mise à jour**.
+
+Quand une version plus récente existe, quatre boutons : **Mettre à jour**, **Voir les nouveautés**, **Ignorer cette version**, **Plus tard**. « Mettre à jour » la télécharge, la vérifie, l'installe et relance TwinPanel. Elle ne démarre pas pendant une copie ou un transfert, ni tant qu'un fichier modifié dans l'éditeur n'est pas enregistré ; les terminaux ouverts sont fermés.
+
+| Installation | Ce qui se passe |
+|---|---|
+| Windows, installateur | L'installateur se lance tout seul ; Windows demande l'autorisation |
+| Windows, version portable | Le programme est remplacé ; le dossier `Data` n'est jamais touché |
+| Linux, `.deb` ou `.rpm` | Le système demande votre mot de passe ; TwinPanel ne le voit pas |
+| Linux, AppImage | Le fichier AppImage est remplacé, sous le même nom |
+
+**Versions proposées** (Options → Mises à jour) : **Stable**, les versions terminées, ou **Préversions**, aussi les versions de test, où il peut rester des bugs. TwinPanel ne revient jamais à une version plus ancienne : d'une préversion, il attend une version stable plus récente.
+
+Chaque mise à jour est signée par l'auteur de TwinPanel. Un fichier dont la signature ou l'empreinte ne correspond pas est refusé, et rien n'est installé.
 
 **Taille de l'interface** (Options → Affichage, de 60 à 200 %) : agrandit ou réduit tout TwinPanel (fenêtres, menus, barre de boutons, infobulles), en plus de la mise à l'échelle de Windows ou du bureau. Les icônes et le texte restent nets à toutes les tailles ; en dessous de 75 %, le texte devient très petit. Le changement s'applique tout de suite, sans redémarrer. **Taille des icônes des fichiers** (petites, moyennes, grandes, très grandes) : icônes des panneaux et de la recherche, les lignes s'agrandissent avec elles. Pour seulement agrandir le texte des listes : `Ctrl` + molette.
 
@@ -514,7 +532,8 @@ La version portable de TwinPanel pour Windows se lance sans installation, par ex
 
 ### Mettre à jour
 
-- Décompressez la nouvelle version par-dessus l'ancienne, ou dans un nouveau dossier où vous recopiez le dossier `Data`. Le dossier `Data` n'est jamais dans le `.zip` : vos réglages restent.
+- Le plus simple : ≡ → Aide → **Rechercher une mise à jour**. TwinPanel remplace le programme lui-même.
+- À la main : décompressez la nouvelle version par-dessus l'ancienne, ou dans un nouveau dossier où vous recopiez le dossier `Data`. Le dossier `Data` n'est jamais dans le `.zip` : vos réglages restent.
 
 ### Clé en lecture seule
 
@@ -614,7 +633,7 @@ C'est le réglage par défaut. Augmentez « Transferts en même temps » dans Op
 
 ### TwinPanel se connecte-t-il à Internet ?
 
-Seulement pour ce que vous lui demandez (vos connexions à des serveurs), et en ouvrant « À propos » : TwinPanel y lit sur GitHub le total des téléchargements de TwinPanel pour votre système (Windows ou Linux, toutes versions). Rien n'est envoyé : ni réglages, ni fichiers, ni identifiant. Sans Internet, la ligne indique simplement que le nombre est indisponible.
+Seulement pour ce que vous lui demandez (vos connexions à des serveurs), pour chercher une nouvelle version si vous l'avez accepté (la page publique de GitHub, une fois par jour au plus), et en ouvrant « À propos » : TwinPanel y lit sur GitHub le total des téléchargements de TwinPanel pour votre système (Windows ou Linux, toutes versions). Rien n'est envoyé : ni réglages, ni fichiers, ni identifiant. Sans Internet, la ligne indique simplement que le nombre est indisponible.
 
 ### Qu'est-ce qui a changé dans cette version ?
 

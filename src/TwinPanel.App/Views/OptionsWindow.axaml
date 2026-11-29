@@ -479,6 +479,22 @@
           </StackPanel>
         </ScrollViewer>
       </TabItem>
+
+      <!-- ============ Mises à jour ============ -->
+      <TabItem Header="{l:T 'Mises à jour'}">
+        <StackPanel Margin="16,0" MaxWidth="640" HorizontalAlignment="Left" Spacing="10">
+          <TextBlock Classes="h" Text="{l:T 'Mises à jour'}" />
+          <TextBlock Text="{Binding UpdateVersion}" />
+          <TextBlock TextWrapping="Wrap" IsVisible="{Binding CannotUpdate}" Text="{l:T 'Cette copie de TwinPanel ne peut pas se mettre à jour toute seule : les nouvelles versions se prennent sur la page de téléchargement.'}" />
+          <StackPanel Spacing="10" IsVisible="{Binding CanUpdate}">
+            <CheckBox Content="{l:T 'Chercher les nouvelles versions au démarrage (une fois par jour au plus)'}" IsChecked="{Binding UpdateAutoCheck}" />
+            <TextBlock Classes="label" Text="{l:T 'Versions proposées'}" />
+            <ComboBox ItemsSource="{x:Static vm:OptionsViewModel.UpdateChannelChoices}" SelectedItem="{Binding UpdateVersions}" MinWidth="340" />
+            <TextBlock Classes="subtle" TextWrapping="Wrap" Text="{l:T 'Stable : les versions terminées. Préversions : aussi les versions de test, plus récentes, où il peut rester des bugs. TwinPanel ne revient jamais à une version plus ancienne.'}" />
+            <TextBlock Classes="subtle" TextWrapping="Wrap" Text="{l:T 'Rien n\'est installé sans ton accord, et rien de personnel n\'est envoyé. Chaque fichier est vérifié par la signature de l\'auteur. Pour chercher tout de suite : ≡ → Aide → Rechercher une mise à jour.'}" />
+          </StackPanel>
+        </StackPanel>
+      </TabItem>
     </TabControl>
   </DockPanel>
 </Window>
