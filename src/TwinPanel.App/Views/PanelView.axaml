@@ -282,7 +282,7 @@
                 </DataGridTemplateColumn.CellTemplate>
               </DataGridTemplateColumn>
               <!-- Vue à plat seulement (Ctrl+B) -->
-              <DataGridTemplateColumn Header="{l:T 'Dossier'}" Width="200" SortMemberPath="Folder" IsVisible="False">
+              <DataGridTemplateColumn Header="{l:T 'Dossier'}" Width="200" SortMemberPath="Folder" CanUserSort="True" IsVisible="False">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
                     <TextBlock Text="{Binding FolderText}" Classes.marked="{Binding IsMarked}" VerticalAlignment="Center" Margin="4,0" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding FolderText}" />
@@ -296,7 +296,7 @@
                   </DataTemplate>
                 </DataGridTemplateColumn.CellTemplate>
               </DataGridTemplateColumn>
-              <DataGridTemplateColumn Header="{l:T 'Taille'}" Width="90" SortMemberPath="Size">
+              <DataGridTemplateColumn Header="{l:T 'Taille'}" Width="90" SortMemberPath="Size" CanUserSort="True">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
                     <TextBlock Text="{Binding SizeText}" Classes.marked="{Binding IsMarked}" VerticalAlignment="Center"
@@ -304,28 +304,28 @@
                   </DataTemplate>
                 </DataGridTemplateColumn.CellTemplate>
               </DataGridTemplateColumn>
-              <DataGridTemplateColumn Header="Date" Width="130" SortMemberPath="Date">
+              <DataGridTemplateColumn Header="Date" Width="130" SortMemberPath="Date" CanUserSort="True">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
                     <TextBlock Text="{Binding DisplayDate}" Classes.marked="{Binding IsMarked}" VerticalAlignment="Center" Margin="4,0" />
                   </DataTemplate>
                 </DataGridTemplateColumn.CellTemplate>
               </DataGridTemplateColumn>
-              <DataGridTemplateColumn Header="{l:T 'Droits'}" Width="62" SortMemberPath="Mode" IsVisible="False">
+              <DataGridTemplateColumn Header="{l:T 'Droits'}" Width="62" SortMemberPath="Mode" CanUserSort="True" IsVisible="False">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
                     <TextBlock Text="{Binding DisplayMode}" Classes.marked="{Binding IsMarked}" VerticalAlignment="Center" Margin="4,0" FontFamily="Consolas,Menlo,monospace" TextTrimming="CharacterEllipsis" />
                   </DataTemplate>
                 </DataGridTemplateColumn.CellTemplate>
               </DataGridTemplateColumn>
-              <DataGridTemplateColumn Header="{l:T 'Propriétaire'}" Width="100" SortMemberPath="Owner" IsVisible="False">
+              <DataGridTemplateColumn Header="{l:T 'Propriétaire'}" Width="100" SortMemberPath="Owner" CanUserSort="True" IsVisible="False">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
                     <TextBlock Text="{Binding DisplayOwner}" Classes.marked="{Binding IsMarked}" VerticalAlignment="Center" Margin="4,0" TextTrimming="CharacterEllipsis" />
                   </DataTemplate>
                 </DataGridTemplateColumn.CellTemplate>
               </DataGridTemplateColumn>
-              <DataGridTemplateColumn Header="{l:T 'Groupe'}" Width="90" SortMemberPath="Group" IsVisible="False">
+              <DataGridTemplateColumn Header="{l:T 'Groupe'}" Width="90" SortMemberPath="Group" CanUserSort="True" IsVisible="False">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
                     <TextBlock Text="{Binding DisplayGroup}" Classes.marked="{Binding IsMarked}" VerticalAlignment="Center" Margin="4,0" TextTrimming="CharacterEllipsis" />

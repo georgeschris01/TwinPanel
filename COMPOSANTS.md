@@ -3,7 +3,7 @@
 Tout ce que TwinPanel utilise et qui ne vient pas de nous, ainsi que le plan de nos propres modules.
 **À mettre à jour à chaque ajout, retrait ou changement de version** (le journal note aussi chaque changement).
 
-Dernière mise à jour : 29/11/2026 (Windows 0.8.13 ; Linux 0.1.17).
+Dernière mise à jour : 02/12/2026 (Windows 0.8.14 ; Linux 0.1.18).
 
 ---
 
