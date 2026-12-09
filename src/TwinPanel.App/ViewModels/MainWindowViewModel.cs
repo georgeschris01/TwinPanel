@@ -477,6 +477,7 @@ public partial class MainWindowViewModel : ObservableObject
     public string? DriveDropTarget(DriveButtonViewModel button)
     {
         if (button.Kind == DriveButtonKind.Drive) return button.Key;
+        if (button.Kind == DriveButtonKind.ThisPc) return null; // « Ce PC » n'est pas un dossier
         if (button.Kind == DriveButtonKind.Trash)
         {
             StatusMessage = L.T("Pour envoyer des éléments à la corbeille : F8 (Supprimer).");
@@ -932,6 +933,10 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     // ---- Lot 4 : vue rapide, arborescence, réglages des outils -------------------------------------
+
+    /// <summary>Alt+F1 : le panneau actif montre tous les disques avec leur place libre (« Ce PC ») ; encore une fois : retour.</summary>
+    [RelayCommand]
+    private void ToggleThisPc() => ActivePanel.ToggleDrivesView();
 
     /// <summary>Ctrl+Q : l'autre panneau affiche l'aperçu de l'élément sous le curseur.</summary>
     [RelayCommand]

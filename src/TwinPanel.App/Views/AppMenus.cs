@@ -149,7 +149,7 @@ public static class AppMenus
         var sort = Sub(L.T("Trier par"));
         Add(sort.Items, Cmd(vm, "SortByName", L.T("Nom")), Cmd(vm, "SortByExtension", "Extension"), Cmd(vm, "SortByDate", "Date"), Cmd(vm, "SortBySize", L.T("Taille")));
         view.Items.Add(sort);
-        Add(view.Items, Cmd(vm, "ToggleHidden"), Cmd(vm, "ToggleQuickView"), Cmd(vm, "ToggleTree"), Cmd(vm, "ToggleThumbnails"), Cmd(vm, "ToggleFlatView"));
+        Add(view.Items, Cmd(vm, "ToggleHidden"), Cmd(vm, "ToggleQuickView"), Cmd(vm, "ToggleThisPc"), Cmd(vm, "ToggleTree"), Cmd(vm, "ToggleThumbnails"), Cmd(vm, "ToggleFlatView"));
         view.Items.Add(new Separator());
         var columns = Sub(L.T("Colonnes"));
         var a = vm.Appearance;

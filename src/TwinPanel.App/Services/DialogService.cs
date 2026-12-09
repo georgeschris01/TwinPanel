@@ -161,7 +161,7 @@ public sealed class DialogService(Window owner) : IDialogService
 
         dialog.Content = Layout(
             new TextBlock { Text = L.F("{0} {1} vers :", verb, what) },
-            dest,
+            Views.PathField.WithBrowse(dest, L.T("Dossier de destination")),
             new TextBlock { Text = L.T("Si un élément existe déjà :"), Classes = { "subtle" } },
             policy,
             Buttons(ok, cancel));

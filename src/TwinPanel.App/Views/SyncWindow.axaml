@@ -27,11 +27,19 @@
     <Grid DockPanel.Dock="Top" ColumnDefinitions="*,16,*">
       <StackPanel Spacing="4">
         <TextBlock Classes="subtle" Text="{l:T 'Dossier de gauche'}" />
-        <TextBox Text="{Binding LeftPath}" />
+        <Grid ColumnDefinitions="*,6,Auto">
+          <TextBox x:Name="LeftBox" Text="{Binding LeftPath}" />
+          <Button x:Name="LeftBrowse" Grid.Column="2" Content="…" Padding="10,4" VerticalAlignment="Stretch"
+                  ToolTip.Tip="{l:T 'Choisir un dossier… (Tab dans la case : compléter le nom)'}" />
+        </Grid>
       </StackPanel>
       <StackPanel Grid.Column="2" Spacing="4">
         <TextBlock Classes="subtle" Text="{l:T 'Dossier de droite'}" />
-        <TextBox Text="{Binding RightPath}" />
+        <Grid ColumnDefinitions="*,6,Auto">
+          <TextBox x:Name="RightBox" Text="{Binding RightPath}" />
+          <Button x:Name="RightBrowse" Grid.Column="2" Content="…" Padding="10,4" VerticalAlignment="Stretch"
+                  ToolTip.Tip="{l:T 'Choisir un dossier… (Tab dans la case : compléter le nom)'}" />
+        </Grid>
       </StackPanel>
     </Grid>
 

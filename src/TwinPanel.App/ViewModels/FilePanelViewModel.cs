@@ -342,7 +342,11 @@ public partial class FilePanelViewModel : ObservableObject
 
     private void OnTabPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(FolderTabViewModel.CurrentPath)) UpdateDriveHighlight();
+        if (e.PropertyName == nameof(FolderTabViewModel.CurrentPath))
+        {
+            IsDrivesView = false; // on est allé dans un dossier : la vue « Ce PC » se ferme
+            UpdateDriveHighlight();
+        }
     }
 
     /// <summary>Clic sur un bouton de la barre des lecteurs.</summary>
@@ -351,6 +355,8 @@ public partial class FilePanelViewModel : ObservableObject
     {
         if (button is null) return;
         Activate();
+        if (button.Kind == DriveButtonKind.ThisPc) { ToggleDrivesView(); return; }
+        IsDrivesView = false;
         if (button.Kind == DriveButtonKind.Drive) await Current.NavigateAsync(button.Key);
         else if (button.Kind == DriveButtonKind.Trash) await Current.NavigateAsync(TwinPanel.Core.Trash.RecycleBin.PanelPath);
         else if (button.Profile is { } p) ConnectionRequested?.Invoke(this, p);
@@ -406,9 +412,13 @@ public partial class FilePanelViewModel : ObservableObject
 
     private void RebuildDriveBar()
     {
-        var items = new List<DriveButtonViewModel>();
+        // « Ce PC » d'abord : tous les disques avec leur jauge, dans ce panneau.
+        var items = new List<DriveButtonViewModel>
+        {
+            new() { Kind = DriveButtonKind.ThisPc, Key = "::thispc", Label = string.Empty, Tooltip = L.T("Ce PC : tous les disques et leur place libre (Alt+F1)"), IconKey = "IconComputer" },
+        };
         // Disques du PC à leur place ; lecteurs réseau ensuite, dans l'ordre choisi.
-        var drives = _drives.Select(d => new DriveButtonViewModel { Kind = DriveButtonKind.Drive, Key = d.Root, Label = d.Label, Tooltip = d.Tooltip, IconKey = d.IconKey }).ToList();
+        var drives = _drives.Select(d => new DriveButtonViewModel { Kind = DriveButtonKind.Drive, Key = d.Root, Label = d.Label, Tooltip = d.Tooltip, IconKey = d.IconKey, Usage = d.Usage }).ToList();
         items.AddRange(drives.Where(d => d.MoveGroup is null));
         var network = drives.Where(d => d.MoveGroup is not null).ToDictionary(d => d.Key, StringComparer.OrdinalIgnoreCase);
         foreach (var key in TwinPanel.Core.Customization.DriveBarOrder.Arrange([.. network.Keys], DriveBarOrder)) items.Add(network[key]);
@@ -442,6 +452,7 @@ public partial class FilePanelViewModel : ObservableObject
             DriveBar.Clear();
             foreach (var i in items) DriveBar.Add(i);
         }
+        RebuildDriveCards();
         UpdateDriveHighlight();
     }
 
@@ -460,8 +471,10 @@ public partial class FilePanelViewModel : ObservableObject
                 DriveButtonKind.Drive => root is not null && string.Equals(b.Key, root, PathText.Comparison),
                 DriveButtonKind.Connection => alias is not null && string.Equals(b.OpenAlias, alias, StringComparison.OrdinalIgnoreCase),
                 DriveButtonKind.Trash => trash,
+                DriveButtonKind.ThisPc => IsDrivesView,
                 _ => false,
             };
+        UpdateDiskInfo();
     }
 
     private void SyncFromCurrent()

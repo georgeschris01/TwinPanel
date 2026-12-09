@@ -1950,5 +1950,17 @@
  "Versions proposées": "Versions offered",
  "Stable : les versions terminées. Préversions : aussi les versions de test, plus récentes, où il peut rester des bugs. TwinPanel ne revient jamais à une version plus ancienne.": "Stable: finished versions. Pre-releases: also test versions, more recent, where some bugs may remain. TwinPanel never goes back to an older version.",
  "Rien n'est installé sans ton accord, et rien de personnel n'est envoyé. Chaque fichier est vérifié par la signature de l'auteur. Pour chercher tout de suite : ≡ → Aide → Rechercher une mise à jour.": "Nothing is installed without your agreement, and nothing personal is sent. Each file is verified with the author's signature. To look right away: ≡ → Help → Check for updates.",
- "Tri par clic sur les titres de colonnes : Taille, Date, Droits, Propriétaire et Groupe ne réagissaient pas (seuls Nom et Ext triaient). Un clic trie maintenant dans l'ordre croissant (▲), un second clic dans l'ordre décroissant (▼).": "Sorting by clicking column headers: Size, Date, Permissions, Owner and Group did not respond (only Name and Ext sorted). One click now sorts in ascending order (▲), a second click in descending order (▼)."
+ "Utilisé : {0} ({1} %)\nLibre : {2}\nTotal : {3}": "Used: {0} ({1} %)\nFree: {2}\nTotal: {3}",
+ "Choisir un dossier… (Tab dans la case : compléter le nom)": "Choose a folder… (Tab in the box: complete the name)",
+ "Rechercher dans": "Search in",
+ "Disque {0}": "Drive {0}",
+ "Ce PC : tous les disques et leur place libre (Alt+F1)": "This PC: all drives and their free space (Alt+F1)",
+ "Ce PC (disques et place libre)": "This PC (drives and free space)",
+ "Ce PC": "This PC",
+ " ({0} % utilisés)": " ({0} % used)",
+ "Capacité du disque en bas de chaque panneau, à côté du total des fichiers : jauge et « 120 Go libres sur 476 Go ». Aussi sur les serveurs SFTP, SCP et WebDAV qui la donnent.": "Drive capacity at the bottom of each panel, next to the file total: gauge and “120 GB free of 476 GB”. Also on SFTP, SCP and WebDAV servers that provide it.",
+ "Une petite jauge sous chaque disque de la barre des lecteurs (rouge au-delà de 90 % utilisés).": "A small gauge under each drive in the drive bar (red above 90 % used).",
+ "Vue « Ce PC » (Alt+F1, ou le bouton en forme d'écran au début de la barre des lecteurs) : tous les disques avec leur nom, une grande jauge et leur place libre ; un clic ouvre le disque.": "“This PC” view (Alt+F1, or the screen-shaped button at the start of the drive bar): all drives with their name, a large gauge and their free space; a click opens the drive.",
+ "Cases de chemin (F5 / F6, Recherche, Synchronisation, Ctrl+L) : Tab complète le nom du dossier, Maj+Tab revient ; bouton « … » pour choisir un dossier.": "Path boxes (F5 / F6, Search, Synchronization, Ctrl+L): Tab completes the folder name, Shift+Tab goes back; “…” button to choose a folder.",
+ "Dossier de destination": "Destination folder"
 }

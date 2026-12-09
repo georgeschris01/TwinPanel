@@ -13,7 +13,7 @@ namespace TwinPanel.Core.Remote;
 /// WebDAV (Nextcloud, ownCloud, NAS Synology / QNAP, Apache, nginx…) avec le HttpClient de .NET.
 /// Les chemins du panneau sont relatifs à l'adresse du service (<see cref="ConnectionProfile.WebDavRoot"/>).
 /// </summary>
-public sealed class WebDavFileSystem : RemoteFileSystemBase
+public sealed class WebDavFileSystem : RemoteFileSystemBase, IServerDiskSpace
 {
     private static readonly XNamespace Dav = "DAV:";
     private const string PropfindBody =
@@ -181,6 +181,35 @@ public sealed class WebDavFileSystem : RemoteFileSystemBase
                 .Where(i => i.FullPath != self && RemotePath.Parent(i.FullPath) == self && RemotePath.IsSafeName(i.Name))
                 .ToList();
         }, ct);
+
+    private const string QuotaBody =
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?><d:propfind xmlns:d=\"DAV:\"><d:prop>" +
+        "<d:quota-available-bytes/><d:quota-used-bytes/></d:prop></d:propfind>";
+
+    /// <summary>Capacité donnée par le serveur (RFC 4331 : Nextcloud, ownCloud, NAS…) ; null s'il ne la donne pas.</summary>
+    public async Task<DiskUsage?> GetDiskSpaceAsync(string path, CancellationToken ct)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(new HttpMethod("PROPFIND"), UrlFor(path, directory: true))
+            {
+                Content = new StringContent(QuotaBody, Encoding.UTF8, "application/xml"),
+            };
+            request.Headers.Add("Depth", "0");
+            using var r = await _http.SendAsync(request, HttpCompletionOption.ResponseContentRead, ct).ConfigureAwait(false);
+            if (!r.IsSuccessStatusCode) return null;
+            return ParseQuota(await r.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or System.Xml.XmlException or IOException or TaskCanceledException && !ct.IsCancellationRequested) { return null; }
+    }
+
+    /// <summary>Lit les deux valeurs de quota de la première réponse.</summary>
+    internal static DiskUsage? ParseQuota(string xml)
+    {
+        var prop = XDocument.Parse(xml).Descendants(Dav + "prop")
+            .FirstOrDefault(pr => pr.Element(Dav + "quota-available-bytes") is not null);
+        return DiskUsage.FromQuota(prop?.Element(Dav + "quota-available-bytes")?.Value, prop?.Element(Dav + "quota-used-bytes")?.Value);
+    }
 
     public override Task<RemoteItem?> StatAsync(string path, CancellationToken ct) =>
         RunAsync<RemoteItem?>(null, async () =>

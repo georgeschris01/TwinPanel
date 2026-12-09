@@ -20,9 +20,11 @@
     <Grid DockPanel.Dock="Top" ColumnDefinitions="*,16,*" RowDefinitions="Auto,Auto,Auto,Auto">
       <StackPanel Grid.ColumnSpan="3" Spacing="4">
         <TextBlock Classes="subtle" Text="{l:T 'Rechercher dans (plusieurs dossiers séparés par « ; », serveurs ouverts compris : sftp://…)'}" />
-        <Grid ColumnDefinitions="*,8,Auto">
+        <Grid ColumnDefinitions="*,6,Auto,8,Auto">
           <TextBox x:Name="RootBox" Text="{Binding Root}" />
-          <Button Grid.Column="2" Content="{l:T 'Tous les disques'}" Command="{Binding AllDrivesCommand}"
+          <Button x:Name="RootBrowse" Grid.Column="2" Content="…" Padding="10,4" VerticalAlignment="Stretch"
+                  ToolTip.Tip="{l:T 'Choisir un dossier… (Tab dans la case : compléter le nom)'}" />
+          <Button Grid.Column="4" Content="{l:T 'Tous les disques'}" Command="{Binding AllDrivesCommand}"
                   ToolTip.Tip="{l:T 'Remplit le champ avec tous les disques du PC (C:\\;D:\\;…)'}" />
         </Grid>
       </StackPanel>

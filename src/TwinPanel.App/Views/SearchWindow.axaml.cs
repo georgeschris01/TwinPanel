@@ -14,6 +14,9 @@ public partial class SearchWindow : Window
         GoToButton.Click += (_, _) => GoTo();
         ResultsGrid.DoubleTapped += (_, _) => GoTo();
         CloseButton.Click += (_, _) => Close(null);
+        // Plusieurs dossiers séparés par « ; » : Tab complète le dernier ; « … » remplace le tout.
+        PathField.Attach(RootBox, multiple: true);
+        RootBrowse.Click += async (_, _) => await PathField.BrowseAsync(RootBox, L.T("Rechercher dans"));
         Opened += (_, _) => { MaskBox.Focus(); MaskBox.SelectAll(); };
         Closing += (_, _) => (DataContext as SearchViewModel)?.Cancel();
     }

@@ -16,6 +16,10 @@ public partial class SyncWindow : Window
             if (DataContext is SyncViewModel vm) Close(vm.BuildRequest());
         };
         CloseButton.Click += (_, _) => Close(null);
+        PathField.Attach(LeftBox);
+        PathField.Attach(RightBox);
+        LeftBrowse.Click += async (_, _) => await PathField.BrowseAsync(LeftBox, L.T("Dossier de gauche"));
+        RightBrowse.Click += async (_, _) => await PathField.BrowseAsync(RightBox, L.T("Dossier de droite"));
         Closing += (_, _) => (DataContext as SyncViewModel)?.Cancel();
     }
 }

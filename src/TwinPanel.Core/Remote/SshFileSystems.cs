@@ -295,7 +295,7 @@ public abstract class RemoteFileSystemBase : IRemoteFileSystem
 }
 
 /// <summary>SFTP (SSH File Transfer Protocol) avec SSH.NET.</summary>
-public sealed class SftpFileSystem : RemoteFileSystemBase, IServerSideMove, IServerFolderSizes
+public sealed class SftpFileSystem : RemoteFileSystemBase, IServerSideMove, IServerFolderSizes, IServerDiskSpace
 {
     private readonly SftpClient _client;
     private readonly SshConnector.Prepared _prepared;
@@ -352,6 +352,29 @@ public sealed class SftpFileSystem : RemoteFileSystemBase, IServerSideMove, ISer
             using var cmd = (await ShellAsync(ct).ConfigureAwait(false)).CreateCommand($"du -sb -- {ScpFileSystem.Quote(path)}");
             await cmd.ExecuteAsync(ct).ConfigureAwait(false);
             return cmd.ExitStatus == 0 ? RemoteTransfer.ParseDiskUsage(cmd.Result) : null;
+        }
+        catch (Exception ex) when (ex is SshException or System.Net.Sockets.SocketException or InvalidOperationException or ObjectDisposedException) { return null; }
+    }
+
+    /// <summary>
+    /// Capacité du disque : extension « statvfs » de SFTP (OpenSSH), sinon « df » par une commande du serveur.
+    /// Lecture seule ; null si le serveur ne la donne pas.
+    /// </summary>
+    public async Task<DiskUsage?> GetDiskSpaceAsync(string path, CancellationToken ct)
+    {
+        try
+        {
+            var st = await _client.GetStatusAsync(path, ct).ConfigureAwait(false);
+            var block = st.BlockSize > 0 ? st.BlockSize : st.FileSystemBlockSize;
+            if (DiskUsage.FromBlocks(block, st.TotalBlocks, st.AvailableBlocks) is { } usage) return usage;
+        }
+        catch (Exception ex) when (ex is SshException or NotSupportedException or InvalidOperationException or ObjectDisposedException or System.Net.Sockets.SocketException) { /* extension absente : « df » */ }
+        if (_shellRefused) return null;
+        try
+        {
+            using var cmd = (await ShellAsync(ct).ConfigureAwait(false)).CreateCommand(DiskUsage.DfCommand(ScpFileSystem.Quote(path)));
+            await cmd.ExecuteAsync(ct).ConfigureAwait(false);
+            return DiskUsage.ParseDf(cmd.Result);
         }
         catch (Exception ex) when (ex is SshException or System.Net.Sockets.SocketException or InvalidOperationException or ObjectDisposedException) { return null; }
     }
@@ -684,7 +707,7 @@ public sealed class SftpFileSystem : RemoteFileSystemBase, IServerSideMove, ISer
 /// (find, mkdir, rm…). Les chemins sont toujours mis entre apostrophes (pas d'injection de commande).
 /// Utile quand le serveur n'a pas de SFTP ; sinon SFTP est préférable.
 /// </summary>
-public sealed class ScpFileSystem : RemoteFileSystemBase, IServerSideMove, IServerFolderSizes
+public sealed class ScpFileSystem : RemoteFileSystemBase, IServerSideMove, IServerFolderSizes, IServerDiskSpace
 {
     private readonly SshClient _shell;
     private readonly ScpClient _scp;
@@ -714,6 +737,18 @@ public sealed class ScpFileSystem : RemoteFileSystemBase, IServerSideMove, IServ
             using var cmd = _shell.CreateCommand($"du -sb -- {Quote(path)}");
             await cmd.ExecuteAsync(ct).ConfigureAwait(false);
             return cmd.ExitStatus == 0 ? RemoteTransfer.ParseDiskUsage(cmd.Result) : null;
+        }
+        catch (Exception ex) when (ex is SshException or System.Net.Sockets.SocketException or InvalidOperationException or ObjectDisposedException) { return null; }
+    }
+
+    /// <summary>Capacité du disque : « df » sur le serveur (lecture seule) ; null s'il ne répond pas.</summary>
+    public async Task<DiskUsage?> GetDiskSpaceAsync(string path, CancellationToken ct)
+    {
+        try
+        {
+            using var cmd = _shell.CreateCommand(DiskUsage.DfCommand(Quote(path)));
+            await cmd.ExecuteAsync(ct).ConfigureAwait(false);
+            return DiskUsage.ParseDf(cmd.Result);
         }
         catch (Exception ex) when (ex is SshException or System.Net.Sockets.SocketException or InvalidOperationException or ObjectDisposedException) { return null; }
     }

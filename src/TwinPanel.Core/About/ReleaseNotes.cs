@@ -5,16 +5,19 @@ namespace TwinPanel.Core.About;
 /// <summary>
 /// Nouveautés de la version installée (fenêtre « À propos » → « Nouveautés de cette version »).
 /// À réécrire à chaque nouvelle version : seulement ce qui a changé depuis la précédente.
-/// Version actuelle : Windows 0.8.14, Linux 0.1.18.
+/// Version actuelle : Windows 0.8.15, Linux 0.1.18.
 /// </summary>
 public static class ReleaseNotes
 {
     /// <summary>Corrections de bug. windows : faux sous Linux (les lignes propres à Windows sont retirées).</summary>
-    public static IReadOnlyList<string> Fixes(bool windows) =>
-    [
-        L.T("Tri par clic sur les titres de colonnes : Taille, Date, Droits, Propriétaire et Groupe ne réagissaient pas (seuls Nom et Ext triaient). Un clic trie maintenant dans l'ordre croissant (▲), un second clic dans l'ordre décroissant (▼)."),
-    ];
+    public static IReadOnlyList<string> Fixes(bool windows) => [];
 
     /// <summary>Nouvelles fonctionnalités. windows : faux sous Linux (les lignes propres à Windows sont retirées).</summary>
-    public static IReadOnlyList<string> Features(bool windows) => [];
+    public static IReadOnlyList<string> Features(bool windows) =>
+    [
+        L.T("Capacité du disque en bas de chaque panneau, à côté du total des fichiers : jauge et « 120 Go libres sur 476 Go ». Aussi sur les serveurs SFTP, SCP et WebDAV qui la donnent."),
+        L.T("Une petite jauge sous chaque disque de la barre des lecteurs (rouge au-delà de 90 % utilisés)."),
+        L.T("Vue « Ce PC » (Alt+F1, ou le bouton en forme d'écran au début de la barre des lecteurs) : tous les disques avec leur nom, une grande jauge et leur place libre ; un clic ouvre le disque."),
+        L.T("Cases de chemin (F5 / F6, Recherche, Synchronisation, Ctrl+L) : Tab complète le nom du dossier, Maj+Tab revient ; bouton « … » pour choisir un dossier."),
+    ];
 }

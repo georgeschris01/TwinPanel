@@ -8,7 +8,7 @@ using TwinPanel.Core.Remote;
 
 namespace TwinPanel.App.ViewModels;
 
-public enum DriveButtonKind { Drive, Separator, Connection, Trash }
+public enum DriveButtonKind { Drive, Separator, Connection, Trash, ThisPc }
 
 /// <summary>Un bouton de la barre des lecteurs : un disque (C:, clé USB, réseau…) ou une connexion enregistrée.</summary>
 public partial class DriveButtonViewModel : ObservableObject
@@ -20,6 +20,12 @@ public partial class DriveButtonViewModel : ObservableObject
     public string Tooltip { get; init; } = string.Empty;
     public string IconKey { get; init; } = "IconDrive";
     public ConnectionProfile? Profile { get; init; }
+    /// <summary>Capacité du disque (jauge sous le bouton) ; null : pas de jauge.</summary>
+    public DiskUsage? Usage { get; init; }
+    public bool HasGauge => Usage is not null;
+    /// <summary>Part utilisée, de 0 à 100 (jauge).</summary>
+    public double UsedPercent => (Usage?.UsedFraction ?? 0) * 100;
+    public bool IsAlmostFull => Usage?.IsAlmostFull == true;
     /// <summary>Nom court de la connexion ouverte (sftp://alias/…), null si fermée.</summary>
     public string? OpenAlias { get; init; }
 
@@ -67,7 +73,7 @@ public partial class DriveButtonViewModel : ObservableObject
         get
         {
             // La corbeille n'est pas un disque : elle garde toujours sa couleur d'origine.
-            if (!s_custom || Kind is DriveButtonKind.Separator or DriveButtonKind.Trash) return null;
+            if (!s_custom || Kind is DriveButtonKind.Separator or DriveButtonKind.Trash or DriveButtonKind.ThisPc) return null;
             var letter = Kind == DriveButtonKind.Drive ? Label : null;
             if (letter is not null && s_driveColors.TryGetValue(letter, out var own) && TwinPanel.Core.Customization.FileColorRules.IsColor(own)) return own;
             return s_typeColors.TryGetValue(TypeOf(IconKey), out var t) && TwinPanel.Core.Customization.FileColorRules.IsColor(t) ? t : null;
@@ -78,13 +84,14 @@ public partial class DriveButtonViewModel : ObservableObject
     public IBrush? IconBrush => IconColor is { } c ? new SolidColorBrush(Color.Parse(c)) : null;
 
     /// <summary>Signature pour ne reconstruire la barre que si quelque chose a vraiment changé.</summary>
-    public string Signature => $"{Kind}|{Key}|{Label}|{Tooltip}|{OpenAlias}|{IconColor}|{IconKey}";
+    public string Signature => $"{Kind}|{Key}|{Label}|{Tooltip}|{OpenAlias}|{IconColor}|{IconKey}|{Usage?.UsedPercent}";
 }
 
 /// <summary>Lecture des lecteurs (hors du fil de l'interface : un lecteur réseau déconnecté peut mettre du temps à répondre).</summary>
 public static class DriveScanner
 {
-    public sealed record DriveSnapshot(string Root, string Label, string Tooltip, string IconKey);
+    /// <param name="Volume">Nom du volume (« Données ») ou, à défaut, son type (« Disque local »).</param>
+    public sealed record DriveSnapshot(string Root, string Label, string Tooltip, string IconKey, string Volume = "", DiskUsage? Usage = null);
 
     public static IReadOnlyList<DriveSnapshot> Scan()
     {
@@ -92,14 +99,16 @@ public static class DriveScanner
         if (OperatingSystem.IsLinux())
         {
             var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            list.Add(new DriveSnapshot(home, "~", home, "IconHome"));
+            list.Add(new DriveSnapshot(home, "~", home, "IconHome", L.T("Dossier personnel")));
         }
         foreach (var d in LocalDisks.Usable())
         {
             try
             {
                 if (!d.IsReady) continue;
-                var free = L.F("{0} libres sur {1}", FileEntry.FormatSize(d.AvailableFreeSpace), FileEntry.FormatSize(d.TotalSize));
+                var usage = DiskUsage.Valid(d.TotalSize, d.AvailableFreeSpace);
+                var free = L.F("{0} libres sur {1}", FileEntry.FormatSize(d.AvailableFreeSpace), FileEntry.FormatSize(d.TotalSize))
+                    + (usage is null ? string.Empty : L.F(" ({0} % utilisés)", usage.UsedPercent));
                 if (OperatingSystem.IsLinux())
                 {
                     list.Add(new DriveSnapshot(d.Name, LocalDisks.ShortName(d.Name), $"{d.Name}\n{free}", d.DriveType switch
@@ -107,7 +116,7 @@ public static class DriveScanner
                         DriveType.Network => "IconNetwork",
                         DriveType.CDRom => "IconCd",
                         _ => LocalDisks.IsRemovable(d.Name) ? "IconUsb" : "IconDrive",
-                    }));
+                    }, string.IsNullOrWhiteSpace(d.VolumeLabel) || d.VolumeLabel == d.Name ? TypeName(d.DriveType) : d.VolumeLabel, usage));
                     continue;
                 }
                 var letter = d.Name.TrimEnd('\\', '/');
@@ -118,7 +127,7 @@ public static class DriveScanner
                     DriveType.Network => "IconNetwork",
                     DriveType.CDRom => "IconCd",
                     _ => "IconDrive",
-                }));
+                }, volume, usage));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* lecteur qui ne répond pas : ignoré */ }
         }

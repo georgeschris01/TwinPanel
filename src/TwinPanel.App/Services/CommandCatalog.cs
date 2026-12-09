@@ -42,6 +42,7 @@ public static class CommandCatalog
         new("SortByDate", L.T("Trier par date"), L.T("Affichage"), "Ctrl+F5", "SortBy", "Date"),
         new("SortBySize", L.T("Trier par taille"), L.T("Affichage"), "Ctrl+F6", "SortBy", "Size"),
         new("ToggleQuickView", L.T("Vue rapide"), L.T("Affichage"), "Ctrl+Q"),
+        new("ToggleThisPc", L.T("Ce PC (disques et place libre)"), L.T("Affichage"), "Alt+F1"),
         new("ToggleTree", L.T("Arborescence des dossiers"), L.T("Affichage"), "Ctrl+F8"),
         new("ToggleThumbnails", L.T("Miniatures (images et vidéos)"), L.T("Affichage"), "Ctrl+Shift+F1"),
         new("ToggleFlatView", L.T("Vue à plat (fichiers de tous les sous-dossiers)"), L.T("Affichage"), "Ctrl+B"),

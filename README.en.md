@@ -72,7 +72,7 @@ TwinPanel shows two folders side by side: you work in the **active panel**, the 
 ### The screen
 
 - At the top: the toolbar. The **≡** button gives access to all the commands.
-- In each panel: drives and connections, tabs, the path, then the file list.
+- In each panel: drives and connections, tabs, the path, then the file list. A small gauge under each drive shows its used space (red above 90 %); hovering gives the details.
 - At the bottom: the command line and the clickable F3 to F8 keys.
 - Running transfers appear just above the command line.
 
@@ -167,7 +167,8 @@ All shortcuts can be changed in Options → Shortcuts. In the program, the list 
 | `Ctrl+Shift+J` | Tab sets |
 | `Ctrl+PgUp` / `Ctrl+\` | Parent folder / root |
 | `Ctrl+D` | Favorites |
-| `Ctrl+L` | Edit the path |
+| `Ctrl+L` | Edit the path (`Tab` completes the folder name) |
+| `Alt+F1` | This PC: all drives and their free space |
 | `Ctrl+H` | Hidden files |
 | `Ctrl+F3` to `Ctrl+F6` | Sort by name / extension / date / size |
 | `Ctrl+U` | Swap panels |
@@ -262,6 +263,7 @@ A locked tab keeps the name of its locked folder, even when it shows another fol
 ### Views
 
 - **Quick view** (`Ctrl+Q`): the other panel shows the file under the cursor.
+- **This PC** (`Alt+F1`, or the screen-shaped button at the start of the drive bar): the panel shows all drives, with their name, a large gauge and “120 GB free of 476 GB”. A click (or `Enter`) opens the drive; `Esc`, `Alt+F1` or another click on the button goes back to the list.
 - **Folder tree** (`Ctrl+F8`): the folder tree next to the list.
 - **Thumbnails** (`Ctrl+Shift+F1`): images and videos on the PC, images on a server (each tab has its own mode).
 - **Flat view** (`Ctrl+B`): all the files from subfolders, on the PC and on a server. `Esc` stops reading.
@@ -269,6 +271,8 @@ A locked tab keeps the name of its locked folder, even when it shows another fol
 Sorting by size (`Ctrl+F6`) also orders the folders whose size is known: calculated automatically (**Folder size** option) or with the space bar. Folders stay before files.
 
 The total at the bottom of the list (“98 folder(s), 12 file(s) — 1.5 GB”) counts the files of the folder shown and the size of the folders already calculated. Without the **Folder size** option, a folder that only contains subfolders therefore shows 0 B. Above 1,024 GB, the size is shown in TB (“Automatic” size format, Options → Display). “…” after the total: calculations are still running. On an SSH server (SFTP, SCP), the server measures by itself (`du`), much faster and four folders at a time, together with its subfolders two levels down: when you go into them, the sizes are already there. Known sizes are kept for the whole session, as long as the folder's date does not change; the automatic refresh does not recalculate them. `Ctrl+R` recalculates them (useful when a file changed deeper in the tree, which does not change the folder's date).
+
+To the right of this total, a gauge and “C:  120 GB free of 476 GB” give the capacity of the drive shown (hovering gives the used, free and total space). It also works for a network drive or share, and on a server that provides it: SFTP and SCP (most Linux servers), WebDAV with a quota (Nextcloud, ownCloud, NAS). With FTP, nothing is shown: the protocol does not provide it. On a server, it is read again at most every 30 seconds.
 
 ## Marking and working on files
 
@@ -279,6 +283,8 @@ Mark with `Ins`, `Space`, `Shift+arrows`, the right click, or by mask with `Num+
 ### Copy and move
 
 `F5` copies, `F6` moves. The window lets you change the destination and choose what to do if an item already exists: ask, overwrite, overwrite older items, skip, or keep both.
+
+In path boxes (`F5` / `F6` destination, Search, Synchronization, `Ctrl+L`), `Tab` completes the folder name as in a terminal: `D:\pro` then `Tab` gives `D:\projets\`. If there are several possibilities, each `Tab` goes to the next one and `Shift+Tab` back to the previous one. With a single possibility, the next `Tab` continues inside that folder. Only folders are offered, also on an open server. When there is nothing left to complete, `Tab` moves to the next box. The **…** button to the right of the box opens the system's folder picker, set on the folder already typed (it does not see servers).
 
 - **Cut / Copy / Paste** (`Ctrl+X` / `Ctrl+C` / `Ctrl+V`, or the menu of the held right button): open the destination folder, in either panel, then paste. The same window as `F5` / `F6` confirms. This also works for servers and archives, and with Explorer (or another program) in both directions. Copied from a server or an archive, the items are first copied to the PC, into a temporary folder (with a question above 500 MB): in TwinPanel, Paste works right away; in other programs, as soon as the copy is finished. They receive a copy there: cut removes nothing from the server, and a change made in the other program does not go back to it. These copies are erased at the next Copy, and at startup when they are more than a day old. Cut items can be pasted only once. While typing text (path, name, command line), these keys keep their usual role.
 - The number of simultaneous transfers is set in Options → Behavior (1 by default): the next ones wait their turn.

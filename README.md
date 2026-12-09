@@ -72,7 +72,7 @@ TwinPanel montre deux dossiers côte à côte : on travaille dans le **panneau a
 ### L'écran
 
 - En haut : la barre d'outils. Le bouton **≡** donne accès à toutes les commandes.
-- Dans chaque panneau : les lecteurs et connexions, les onglets, le chemin, puis la liste des fichiers.
+- Dans chaque panneau : les lecteurs et connexions, les onglets, le chemin, puis la liste des fichiers. Une petite jauge sous chaque disque montre sa place utilisée (rouge au-delà de 90 %) ; le survol donne le détail.
 - En bas : la ligne de commande et les touches F3 à F8, cliquables.
 - Les transferts en cours s'affichent juste au-dessus de la ligne de commande.
 
@@ -167,7 +167,8 @@ Tous les raccourcis se changent dans Options → Raccourcis. Dans le programme, 
 | `Ctrl+Maj+J` | Jeux d'onglets |
 | `Ctrl+PgUp` / `Ctrl+\` | Dossier parent / racine |
 | `Ctrl+D` | Favoris |
-| `Ctrl+L` | Modifier le chemin |
+| `Ctrl+L` | Modifier le chemin (`Tab` complète le nom du dossier) |
+| `Alt+F1` | Ce PC : tous les disques et leur place libre |
 | `Ctrl+H` | Fichiers cachés |
 | `Ctrl+F3` à `Ctrl+F6` | Trier par nom / extension / date / taille |
 | `Ctrl+U` | Échanger les panneaux |
@@ -262,6 +263,7 @@ Un onglet verrouillé garde le nom de son dossier verrouillé, même quand il af
 ### Vues
 
 - **Vue rapide** (`Ctrl+Q`) : l'autre panneau montre le fichier sous le curseur.
+- **Ce PC** (`Alt+F1`, ou le bouton en forme d'écran au début de la barre des lecteurs) : le panneau montre tous les disques, avec leur nom, une grande jauge et « 120 Go libres sur 476 Go ». Un clic (ou `Entrée`) ouvre le disque ; `Échap`, `Alt+F1` ou un nouveau clic sur le bouton revient à la liste.
 - **Arborescence** (`Ctrl+F8`) : l'arbre des dossiers à côté de la liste.
 - **Miniatures** (`Ctrl+Maj+F1`) : images et vidéos sur le PC, images sur un serveur (chaque onglet a son mode).
 - **Vue à plat** (`Ctrl+B`) : tous les fichiers des sous-dossiers, sur le PC et sur un serveur. `Échap` arrête la lecture.
@@ -269,6 +271,8 @@ Un onglet verrouillé garde le nom de son dossier verrouillé, même quand il af
 Le tri par taille (`Ctrl+F6`) classe aussi les dossiers dont la taille est connue : calculée automatiquement (option **Taille des dossiers**) ou avec la barre d'espace. Les dossiers restent avant les fichiers.
 
 Le total en bas de la liste (« 98 dossier(s), 12 fichier(s) — 1,5 Go ») compte les fichiers du dossier affiché et la taille des dossiers déjà calculée. Sans l'option **Taille des dossiers**, un dossier qui ne contient que des sous-dossiers montre donc 0 o. Au-delà de 1 024 Go, la taille s'affiche en To (format de taille « Automatique », Options → Affichage). « … » après le total : des calculs sont encore en cours. Sur un serveur SSH (SFTP, SCP), c'est le serveur qui mesure (`du`), beaucoup plus vite et quatre dossiers à la fois, avec ses sous-dossiers sur deux niveaux : en y entrant, les tailles sont déjà là. Les tailles connues sont gardées pendant toute la séance, tant que la date du dossier ne change pas ; le rafraîchissement automatique ne les recalcule pas. `Ctrl+R` les recalcule (utile quand un fichier a changé plus loin dans l'arborescence, ce qui ne change pas la date du dossier).
+
+À droite de ce total, une jauge et « C:  120 Go libres sur 476 Go » donnent la capacité du disque affiché (le survol donne la place utilisée, libre et totale). Cela marche aussi pour un lecteur ou un partage réseau, et sur un serveur qui la donne : SFTP et SCP (la plupart des serveurs Linux), WebDAV avec un quota (Nextcloud, ownCloud, NAS). En FTP, rien ne s'affiche : le protocole ne la donne pas. Sur un serveur, elle est relue au plus toutes les 30 secondes.
 
 ## Marquer et travailler sur les fichiers
 
@@ -279,6 +283,8 @@ Marquez avec `Inser`, `Espace`, `Maj+flèches`, le clic droit, ou selon un masqu
 ### Copier et déplacer
 
 `F5` copie, `F6` déplace. La fenêtre permet de changer la destination et de choisir quoi faire si un élément existe déjà : demander, écraser, écraser les plus anciens, ignorer, ou garder les deux.
+
+Dans les cases de chemin (destination de `F5` / `F6`, Recherche, Synchronisation, `Ctrl+L`), `Tab` complète le nom du dossier comme dans un terminal : `D:\pro` puis `Tab` donne `D:\projets\`. S'il y a plusieurs possibilités, chaque `Tab` passe à la suivante et `Maj+Tab` revient à la précédente. Avec une seule possibilité, le `Tab` suivant continue dans ce dossier. Seuls les dossiers sont proposés, aussi sur un serveur ouvert. Quand il n'y a plus rien à compléter, `Tab` passe à la case suivante. Le bouton **…** à droite de la case ouvre la fenêtre de choix de dossier du système, placée sur le dossier déjà écrit (elle ne voit pas les serveurs).
 
 - **Couper / Copier / Coller** (`Ctrl+X` / `Ctrl+C` / `Ctrl+V`, ou le menu du bouton droit maintenu) : ouvrez le dossier d'arrivée, dans n'importe quel panneau, puis collez. La même fenêtre que `F5` / `F6` confirme. Cela marche aussi pour les serveurs et les archives, et avec l'Explorateur (ou un autre programme) dans les deux sens. Copiés depuis un serveur ou une archive, les éléments sont d'abord copiés sur le PC, dans un dossier temporaire (avec une question au-delà de 500 Mo) : dans TwinPanel, Coller marche tout de suite ; dans les autres programmes, dès que la copie est finie. Ils y reçoivent une copie : couper ne retire rien du serveur, et une modification faite dans l'autre programme n'y retourne pas. Ces copies sont effacées au Copier suivant, et au démarrage quand elles ont plus d'un jour. Des éléments coupés ne se collent qu'une fois. Quand on tape du texte (chemin, nom, ligne de commande), ces touches gardent leur rôle habituel.
 - Le nombre de transferts en même temps se règle dans Options → Comportement (1 par défaut) : les suivants attendent leur tour.

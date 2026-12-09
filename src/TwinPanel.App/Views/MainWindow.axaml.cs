@@ -306,6 +306,8 @@ public partial class MainWindow : Window
         }
         else if (e.Key == Key.Tab)
         {
+            // Dans une case de chemin (Ctrl+L), Tab complète le nom du dossier.
+            if (e.KeyModifiers == KeyModifiers.None && PathField.Owns(e.Source)) return;
             if (e.KeyModifiers == KeyModifiers.None)
             {
                 // Tab : passe à l'autre panneau.

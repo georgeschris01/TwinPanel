@@ -67,6 +67,7 @@ public partial class PanelView : UserControl
         TabLeftButton.Click += (_, _) => ScrollTabs(-1);
         TabRightButton.Click += (_, _) => ScrollTabs(1);
         PathBox.LostFocus += (_, _) => Dispatcher.UIThread.Post(ClosePathBoxIfLeft);
+        PathField.Attach(PathBox); // Ctrl+L : Tab complète le nom du dossier
         FileGrid.LayoutUpdated += (_, _) => FitNameColumn();
 
         AddHandler(GotFocusEvent, (_, _) => _vm?.Activate(), RoutingStrategies.Bubble);
@@ -992,6 +993,13 @@ public partial class PanelView : UserControl
                 break;
             case nameof(FilePanelViewModel.IsEditingPath):
                 FocusList();
+                break;
+            // « Ce PC » : le clavier va aux cartes des disques (Tab / flèches, Entrée, Échap) ; refermé : retour à la liste.
+            case nameof(FilePanelViewModel.IsDrivesView) when _vm?.IsDrivesView == true:
+                Dispatcher.UIThread.Post(() => DrivesView.Focus(), DispatcherPriority.Loaded);
+                break;
+            case nameof(FilePanelViewModel.IsDrivesView) when _vm?.IsActive == true:
+                Dispatcher.UIThread.Post(FocusList, DispatcherPriority.Loaded);
                 break;
         }
     }

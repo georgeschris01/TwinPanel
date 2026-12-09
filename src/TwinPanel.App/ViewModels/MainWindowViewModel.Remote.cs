@@ -44,6 +44,8 @@ public partial class MainWindowViewModel
         FolderTabViewModel.ArchivePasswordAsker = UnlockArchiveAsync;
         StartRemoteRefresh();
         FolderTabViewModel.RemoteFolderSizer = MeasureRemoteFoldersAsync;
+        FilePanelViewModel.RemoteDiskSpace = GetRemoteDiskSpaceAsync;
+        Views.PathField.RemoteFolders = ListRemoteFoldersAsync;
         FolderTabViewModel.RemoteFlatLister = ListRemoteFlatAsync;
         ThumbnailLoader.RemoteReader = ReadRemoteThumbnailAsync;
         ThumbnailLoader.RemoteIdle = CloseThumbnailConnectionAsync;
@@ -116,6 +118,32 @@ public partial class MainWindowViewModel
                 // Connexion refusée ou coupée : on s'arrête sans message (les dossiers restent « <DIR> »).
             }
         }, ct);
+    }
+
+    /// <summary>
+    /// Capacité du disque d'un serveur ouvert (SFTP, SCP, WebDAV quand il la donne ; pas FTP), sur la connexion du panneau.
+    /// Connexion fermée : rien (pas de reconnexion juste pour ça).
+    /// </summary>
+    private async Task<DiskUsage?> GetRemoteDiskSpaceAsync(string panelPath, CancellationToken ct)
+    {
+        if (_remote is null || !PanelRemotePath.TryParse(panelPath, out var p) || _remote.Find(p.Session) is not { IsConnected: true } session) return null;
+        try
+        {
+            return await session.UseAsync(fs => fs is IServerDiskSpace disk ? disk.GetDiskSpaceAsync(p.Path, ct) : Task.FromResult<DiskUsage?>(null), ct);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or ObjectDisposedException) { return null; }
+    }
+
+    /// <summary>Sous-dossiers d'un dossier de serveur ouvert, pour la complétion par Tab des cases de chemin.</summary>
+    private async Task<IReadOnlyList<string>> ListRemoteFoldersAsync(string panelPath, CancellationToken ct)
+    {
+        if (_remote is null || !PanelRemotePath.TryParse(panelPath, out var p) || _remote.Find(p.Session) is not { IsConnected: true } session) return [];
+        try
+        {
+            var items = await session.UseAsync(fs => fs.ListAsync(p.Path, ct), ct);
+            return [.. items.Where(i => i.IsDirectory).Select(i => i.Name)];
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or ObjectDisposedException) { return []; }
     }
 
     private void UpdateConnectionButtons()
