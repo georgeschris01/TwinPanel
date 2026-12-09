@@ -1962,5 +1962,20 @@
  "Une petite jauge sous chaque disque de la barre des lecteurs (rouge au-delà de 90 % utilisés).": "A small gauge under each drive in the drive bar (red above 90 % used).",
  "Vue « Ce PC » (Alt+F1, ou le bouton en forme d'écran au début de la barre des lecteurs) : tous les disques avec leur nom, une grande jauge et leur place libre ; un clic ouvre le disque.": "“This PC” view (Alt+F1, or the screen-shaped button at the start of the drive bar): all drives with their name, a large gauge and their free space; a click opens the drive.",
  "Cases de chemin (F5 / F6, Recherche, Synchronisation, Ctrl+L) : Tab complète le nom du dossier, Maj+Tab revient ; bouton « … » pour choisir un dossier.": "Path boxes (F5 / F6, Search, Synchronization, Ctrl+L): Tab completes the folder name, Shift+Tab goes back; “…” button to choose a folder.",
- "Dossier de destination": "Destination folder"
+ "Dossier de destination": "Destination folder",
+ "Écris un nom de dossier.": "Type a folder name.",
+ "Ce nom n'est pas valable : pas de « / » ni de « \\ », ni « . » ou « .. » seuls.": "This name is not valid: no “/” or “\\”, and not “.” or “..” alone.",
+ "Un dossier « {0} » existe déjà ici.": "A folder “{0}” already exists here.",
+ "Dossier parent (Retour arrière)": "Parent folder (Backspace)",
+ "Connexion…": "Connecting…",
+ "Impossible de lire ce serveur.": "Cannot read this server.",
+ "Dossier choisi : {0}": "Chosen folder: {0}",
+ "Aucun sous-dossier ici.": "No subfolder here.",
+ "{0} sous-dossier(s)": "{0} subfolder(s)",
+ "Nom du nouveau dossier dans {0} :": "Name of the new folder in {0}:",
+ "Création du dossier…": "Creating the folder…",
+ "Ce chemin n'est pas sur un serveur.": "This path is not on a server.",
+ "La connexion « {0} » n'est pas ouverte : ouvrez-la d'abord depuis la barre des disques.": "The connection “{0}” is not open: open it first from the drive bar.",
+ "La connexion a été fermée.": "The connection was closed.",
+ "Sur un serveur, le bouton « … » ouvre une fenêtre qui parcourt ses dossiers (avec « Nouveau dossier… ») ; une connexion fermée est rouverte.": "On a server, the “…” button opens a window that browses its folders (with “New folder…”); a closed connection is reopened."
 }

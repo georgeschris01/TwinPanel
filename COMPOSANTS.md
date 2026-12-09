@@ -185,6 +185,7 @@ Les licences des bibliothèques livrées sont **permissives** (MIT, BSD, Apache 
 | `Settings/TabPositions.cs` | Remettre les onglets de serveur à leur rang à la réouverture. |
 | `Navigation/` | Tri, historique précédent / suivant, dossiers récents (`RecentFolders`, fichier `history.json`), fil d'Ariane. |
 | `Navigation/PathCompletion.cs` | Complétion d'un chemin par Tab (dossiers seulement, tour des possibilités, Maj+Tab). Côté appli : `Views/PathField.cs` (Tab dans les cases de chemin, bouton « … », dossiers des serveurs ouverts). |
+| `Remote/RemoteFolderPick.cs` | Fenêtre de choix d'un dossier sur un serveur (bouton « … » avec un chemin `sftp://…`) : dossier de départ (le chemin écrit, sinon son parent), morceaux cliquables du chemin, tri des sous-dossiers, nom d'un nouveau dossier. Côté appli : `Views/RemoteFolderPicker.cs` (la fenêtre, interface `IRemoteFolderAccess`) et `MainWindowViewModel.Remote.cs` (`RemoteFolderAccess` : lecture, création, connexion fermée rouverte). |
 | `Navigation/TabTitle.cs` | Nom de la pastille d'un onglet : nom personnel, sinon dossier verrouillé (gardé même ailleurs), sinon dossier affiché. |
 | `Navigation/TransferCursor.cs` | Curseur après une copie / un déplacement : même dossier (PC ou serveur), ligne suivante si l'élément a disparu, premier élément arrivé. |
 | `Remote/OneAtATimePrompts.cs` | Serveurs connectés en même temps au démarrage : leurs questions (empreinte, mot de passe, phrase secrète, mot de passe maître) une à la fois ; mot de passe maître demandé une seule fois. |

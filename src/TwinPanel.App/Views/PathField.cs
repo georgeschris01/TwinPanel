@@ -61,12 +61,21 @@ public static class PathField
         return grid;
     }
 
+    /// <summary>Dossiers des serveurs pour la fenêtre de choix du bouton « … » : branché par la fenêtre principale.</summary>
+    public static IRemoteFolderAccess? RemoteAccess { get; set; }
+
     /// <summary>
-    /// Fenêtre de choix de dossier du système, ouverte sur le dossier déjà écrit (ou le plus proche qui existe).
-    /// Un chemin de serveur : elle ne le voit pas, elle s'ouvre à son emplacement habituel.
+    /// Bouton « … » : un chemin de serveur ouvre la fenêtre de choix de TwinPanel (dossiers du serveur) ;
+    /// sinon la fenêtre de choix de dossier du système, ouverte sur le dossier déjà écrit (ou le plus proche qui existe).
     /// </summary>
     public static async Task BrowseAsync(TextBox box, string title)
     {
+        if (TwinPanel.Core.Remote.PanelRemotePath.TryParse((box.Text ?? string.Empty).Trim().Trim('"'), out var remote)
+            && RemoteAccess is { } access && TopLevel.GetTopLevel(box) is Window owner)
+        {
+            if (await RemoteFolderPicker.PickAsync(owner, access, remote, title) is { } chosen) Put(box, chosen);
+            return;
+        }
         if (TopLevel.GetTopLevel(box)?.StorageProvider is not { CanPickFolder: true } storage) return;
         IStorageFolder? start = null;
         if (ExistingFolder(box.Text) is { } folder)
@@ -76,6 +85,11 @@ public static class PathField
         }
         var picked = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title, AllowMultiple = false, SuggestedStartLocation = start });
         if (picked.Count == 0 || picked[0].TryGetLocalPath() is not { Length: > 0 } path) return;
+        Put(box, path);
+    }
+
+    private static void Put(TextBox box, string path)
+    {
         box.Text = path;
         box.CaretIndex = path.Length;
         box.Focus();

@@ -19,5 +19,6 @@ public static class ReleaseNotes
         L.T("Une petite jauge sous chaque disque de la barre des lecteurs (rouge au-delà de 90 % utilisés)."),
         L.T("Vue « Ce PC » (Alt+F1, ou le bouton en forme d'écran au début de la barre des lecteurs) : tous les disques avec leur nom, une grande jauge et leur place libre ; un clic ouvre le disque."),
         L.T("Cases de chemin (F5 / F6, Recherche, Synchronisation, Ctrl+L) : Tab complète le nom du dossier, Maj+Tab revient ; bouton « … » pour choisir un dossier."),
+        L.T("Sur un serveur, le bouton « … » ouvre une fenêtre qui parcourt ses dossiers (avec « Nouveau dossier… ») ; une connexion fermée est rouverte."),
     ];
 }

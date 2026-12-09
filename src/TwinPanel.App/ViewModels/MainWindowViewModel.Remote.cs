@@ -46,6 +46,7 @@ public partial class MainWindowViewModel
         FolderTabViewModel.RemoteFolderSizer = MeasureRemoteFoldersAsync;
         FilePanelViewModel.RemoteDiskSpace = GetRemoteDiskSpaceAsync;
         Views.PathField.RemoteFolders = ListRemoteFoldersAsync;
+        Views.PathField.RemoteAccess = new RemoteFolderAccess(this);
         FolderTabViewModel.RemoteFlatLister = ListRemoteFlatAsync;
         ThumbnailLoader.RemoteReader = ReadRemoteThumbnailAsync;
         ThumbnailLoader.RemoteIdle = CloseThumbnailConnectionAsync;
@@ -144,6 +145,42 @@ public partial class MainWindowViewModel
             return [.. items.Where(i => i.IsDirectory).Select(i => i.Name)];
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or ObjectDisposedException) { return []; }
+    }
+
+    /// <summary>Dossiers d'un serveur pour la fenêtre de choix du bouton « … » (F5 / F6, Recherche, Synchronisation).</summary>
+    private sealed class RemoteFolderAccess(MainWindowViewModel owner) : Views.IRemoteFolderAccess
+    {
+        public async Task<string?> OpenAsync(string panelPath, CancellationToken ct)
+        {
+            if (owner._remote is not { } remote || !PanelRemotePath.TryParse(panelPath, out var p))
+                throw new RemoteException(L.T("Ce chemin n'est pas sur un serveur."));
+            // Connexion ouverte (même coupée : elle se rouvre toute seule à la première lecture).
+            if (remote.Find(p.Session) is not null) return panelPath;
+            // Connexion fermée : rouverte avec sa fiche, comme un clic sur son bouton.
+            var profile = owner._sessionProfiles.TryGetValue(p.Session, out var id) ? owner._connections?.FindProfile(id) : null;
+            if (profile is null || owner._prompts is not { } prompts)
+                throw new RemoteException(L.F("La connexion « {0} » n'est pas ouverte : ouvrez-la d'abord depuis la barre des disques.", p.Session));
+            var session = await Task.Run(() => remote.ConnectAsync(profile, owner._connections, prompts, ct), ct);
+            return session?.PathFor(p.Path).ToString();
+        }
+
+        public async Task<IReadOnlyList<string>> ListFoldersAsync(string panelPath, CancellationToken ct)
+        {
+            var (session, path) = Open(panelPath);
+            var items = await session.UseAsync(fs => fs.ListAsync(path, ct), ct);
+            return [.. items.Where(i => i.IsDirectory).Select(i => i.Name)];
+        }
+
+        public Task CreateFolderAsync(string panelPath, CancellationToken ct)
+        {
+            var (session, path) = Open(panelPath);
+            return session.UseAsync(fs => fs.CreateDirectoryAsync(path, ct), ct);
+        }
+
+        private (RemoteSession Session, string Path) Open(string panelPath) =>
+            PanelRemotePath.TryParse(panelPath, out var p) && owner._remote?.Find(p.Session) is { } session
+                ? (session, p.Path)
+                : throw new RemoteException(L.T("La connexion a été fermée."));
     }
 
     private void UpdateConnectionButtons()
