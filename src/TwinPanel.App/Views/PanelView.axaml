@@ -238,8 +238,9 @@
         <!-- Capacité du disque affiché (PC, ou serveur qui la donne) -->
         <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" Margin="12,0,0,0" IsVisible="{Binding HasDisk}"
                     ToolTip.Tip="{Binding DiskTooltip}" Background="Transparent">
-          <ProgressBar Classes="gauge" Classes.full="{Binding DiskAlmostFull}" Width="50" Height="5" Value="{Binding DiskUsedPercent}" VerticalAlignment="Center" />
-          <TextBlock Classes="subtle" Text="{Binding DiskText}" VerticalAlignment="Center" />
+          <PathIcon Data="{StaticResource IconDrive}" Width="14" Height="14" VerticalAlignment="Center" />
+          <ProgressBar Classes="gauge" Classes.full="{Binding DiskAlmostFull}" Width="110" Height="8" Value="{Binding DiskUsedPercent}" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding DiskText}" FontWeight="SemiBold" VerticalAlignment="Center" />
         </StackPanel>
         <Button Grid.Column="4" Margin="12,0,0,0" Padding="8,1" MinHeight="0" Content="{l:T 'Arrêter'}" ToolTip.Tip="{l:T 'Arrêter la lecture et garder ce qui a été trouvé (Échap)'}"
                 Command="{Binding StopFlatScanCommand}" IsVisible="{Binding Current.IsScanning}" />
