@@ -39,7 +39,7 @@ rem Aucune donnee personnelle dans l'installateur : on retire tout ce qui ne fai
 for %%f in (crash.log settings.json connections.json secrets.dat known_hosts.json history.json transfers.json transfers.json.lock sync-profiles.json updates.json) do if exist "publish\win-x64\%%f" del /q "publish\win-x64\%%f"
 del /q /s "publish\win-x64\*.twinpanel-part" >nul 2>&1
 echo Contenu publie (verification : aucun reglage, connexion ni journal) :
-dir /b /s publish\win-x64 | findstr /i /r "\.log$ \\settings.*\.json$ \\connections.*\.json$ \\secrets\.dat$ \\known_hosts.*\.json$ \\history\.json$ \\transfers\.json \\sync-profiles\.json \\updates\.json" && echo ATTENTION : fichier personnel trouve ci-dessus. || echo OK, rien de personnel.
+dir /b /s publish\win-x64 | findstr /i /r "\.log$ \\settings.*\.json$ \\connections.*\.json$ \\secrets\.dat$ \\known_hosts.*\.json$ \\history\.json$ \\transfers\.json \\sync-profiles\.json \\updates\.json \\operations-journal.*\.jsonl" && echo ATTENTION : fichier personnel trouve ci-dessus. || echo OK, rien de personnel.
 echo.
 echo === Version portable (.zip) ===
 rem Meme programme que l'installateur, avec portable.txt (reglages dans Data\ a cote du programme). Jamais de dossier Data dans le .zip.
@@ -52,7 +52,7 @@ copy /y LICENSE publish\portable\TwinPanel\Documents\LICENSE.txt >nul
 copy /y installer\portable\portable.txt publish\portable\TwinPanel\ >nul
 del /q /s publish\portable\TwinPanel\*.pdb >nul 2>&1
 if exist publish\portable\TwinPanel\Data rmdir /s /q publish\portable\TwinPanel\Data
-dir /b /s publish\portable\TwinPanel | findstr /i /r "\.log$ \\settings.*\.json$ \\connections.*\.json$ \\secrets\.dat$ \\known_hosts.*\.json$ \\history\.json$ \\transfers\.json \\sync-profiles\.json \\updates\.json \\Data$" && echo ATTENTION : fichier personnel trouve dans la version portable. || echo OK, rien de personnel dans la version portable.
+dir /b /s publish\portable\TwinPanel | findstr /i /r "\.log$ \\settings.*\.json$ \\connections.*\.json$ \\secrets\.dat$ \\known_hosts.*\.json$ \\history\.json$ \\transfers\.json \\sync-profiles\.json \\updates\.json \\operations-journal.*\.jsonl \\Data$" && echo ATTENTION : fichier personnel trouve dans la version portable. || echo OK, rien de personnel dans la version portable.
 if not exist installer-output\windows mkdir installer-output\windows
 if exist "installer-output\windows\TwinPanel-Portable-%VERSION%.zip" del /q "installer-output\windows\TwinPanel-Portable-%VERSION%.zip"
 powershell -NoProfile -ExecutionPolicy Bypass -File installer\portable\make-zip.ps1 -Source publish\portable\TwinPanel -Zip "installer-output\windows\TwinPanel-Portable-%VERSION%.zip"
