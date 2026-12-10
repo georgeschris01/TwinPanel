@@ -52,8 +52,12 @@ public sealed partial class OperationManager : ObservableObject
         set { foreach (var next in _gate.SetLimit(value)) _ = RunAsync(next); }
     }
 
+    /// <summary>Journal des opérations : chaque opération qui a sa ligne y est notée au départ et à la fin.</summary>
+    public TwinPanel.Core.Journal.OperationJournal? Journal { get; set; }
+
     public void Start(OperationJobViewModel job)
     {
+        if (job.Journal is { } entry) Journal?.Begin(entry);
         job.AttentionNeeded += (_, message) => AttentionNeeded?.Invoke(this, message);
         job.PropertyChanged += OnJobChanged;
         Jobs.Add(job);
@@ -65,6 +69,7 @@ public sealed partial class OperationManager : ObservableObject
     {
         if (!job.CanResume) return;
         job.PrepareResume();
+        if (job.Journal is { } entry) Journal?.Begin(entry);
         Launch(job);
     }
 
@@ -98,6 +103,13 @@ public sealed partial class OperationManager : ObservableObject
 
     private async Task FinishAsync(OperationJobViewModel job)
     {
+        if (job.Journal is { } entry)
+            Journal?.Finish(entry, job.State switch
+            {
+                JobState.Done => TwinPanel.Core.Journal.JournalResult.Done,
+                JobState.Cancelled => TwinPanel.Core.Journal.JournalResult.Cancelled,
+                _ => TwinPanel.Core.Journal.JournalResult.Failed,
+            }, job.Error);
         JobFinished?.Invoke(this, job);
 
         // Une opération réussie disparaît après quelques secondes ; une erreur reste affichée.

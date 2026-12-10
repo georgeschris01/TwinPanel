@@ -61,7 +61,9 @@ public static class CommandCatalog
         new("Delete", L.T("Supprimer"), L.T("Fichiers"), "F8"),
         new("Rename", L.T("Renommer"), L.T("Fichiers"), "Shift+F6"),
         new("MultiRenameFiles", L.T("Renommage multiple"), L.T("Fichiers"), "Ctrl+M"),
-        new("UndoRename", L.T("Annuler le dernier renommage multiple"), L.T("Fichiers"), "Ctrl+Z"),
+        // Identifiant d'origine gardé : un raccourci déjà personnalisé continue de marcher.
+        new("UndoRename", L.T("Annuler la dernière opération"), L.T("Fichiers"), "Ctrl+Z", "UndoLast"),
+        new("ShowJournal", L.T("Journal des opérations"), L.T("Fichiers"), "Ctrl+J"),
         new("OpenWithDefaultApp", L.T("Ouvrir avec l'application associée"), L.T("Fichiers"), "Alt+F3"),
         new("Print", L.T("Imprimer"), L.T("Fichiers"), ""),
         new("Share", L.T("Partager…"), L.T("Fichiers"), ""),

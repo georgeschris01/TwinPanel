@@ -596,7 +596,8 @@ public partial class MainWindow : Window
         || CommandsPane.IsKeyboardFocusWithin || TerminalSearchBar.IsKeyboardFocusWithin;
 
     /// <summary>Couper / Copier / Coller des fichiers : pas quand on tape du texte (chemin, nom, ligne de commande…), qui garde les siens.</summary>
-    private static readonly HashSet<string> FileClipboardCommands = ["ClipboardCopy", "ClipboardCut", "ClipboardPaste"];
+    // Ctrl+Z (annuler la dernière opération) aussi : dans une case de texte, il annule la frappe.
+    private static readonly HashSet<string> FileClipboardCommands = ["ClipboardCopy", "ClipboardCut", "ClipboardPaste", "UndoRename"];
 
     private bool TextHasKeyboard => FocusManager?.GetFocusedElement() is TextBox;
 

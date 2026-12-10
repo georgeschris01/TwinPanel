@@ -12,6 +12,7 @@ Gestionnaire de fichiers à deux panneaux, gratuit, moderne et complet. Pour Win
 - Visionneuse (`F3`) et éditeur intégrés, impression
 - Archives zip, 7z, tar, tar.gz modifiables, zip chiffré AES-256, aussi sur un serveur
 - Recherche, doublons, comparaison de dossiers, synchronisation avec profils
+- Journal des opérations (90 jours) avec recherche, et annulation des déplacements, renommages et créations (`Ctrl+Z`)
 - Renommage multiple, aussi selon les infos des médias ; infos et tags des fichiers audio, vidéo et photo
 - Propriétés complètes : droits Unix, propriétaire et groupe, droits NTFS
 - Glisser-déposer, menus souris, boutons latéraux, clic milieu, `Ctrl` + molette
@@ -209,7 +210,8 @@ Tous les raccourcis se changent dans Options → Raccourcis. Dans le programme, 
 | `Ctrl+X` / `Ctrl+C` / `Ctrl+V` | Couper / copier / coller (presse-papiers, aussi avec l'Explorateur) |
 | `Maj+F6` | Renommer |
 | `Ctrl+M` | Renommage multiple |
-| `Ctrl+Z` | Annuler le dernier renommage multiple |
+| `Ctrl+Z` | Annuler la dernière opération (déplacement, renommage, création) |
+| `Ctrl+J` | Journal des opérations |
 | `F7` | Nouveau dossier |
 | `F8` / `Suppr` | Supprimer |
 | `Alt+Entrée` | Propriétés |
@@ -302,7 +304,20 @@ Dans les cases de chemin (destination de `F5` / `F6`, Recherche, Synchronisation
 
 ### Renommage multiple
 
-`Ctrl+M` montre le résultat avant de renommer. Le masque du nom accepte `[N]` nom, `[N1-3]` trois premières lettres, `[C]` compteur, `[YMD]` date, `[h][m][s]` heure, `[P]` dossier. Rechercher / remplacer accepte les expressions régulières. `Ctrl+Z` annule le dernier renommage multiple.
+`Ctrl+M` montre le résultat avant de renommer. Le masque du nom accepte `[N]` nom, `[N1-3]` trois premières lettres, `[C]` compteur, `[YMD]` date, `[h][m][s]` heure, `[P]` dossier. Rechercher / remplacer accepte les expressions régulières. `Ctrl+Z` annule le renommage (voir ci-dessous).
+
+### Journal des opérations
+
+TwinPanel note chaque opération sur les fichiers, sur le PC comme sur un serveur : copie, déplacement, renommage, renommage multiple, suppression (corbeille ou définitive), nouveau dossier ou fichier, extraction, archive créée, synchronisation, restauration depuis la corbeille. Chaque ligne est écrite dès le début de l'opération, puis complétée à la fin : rien ne se perd si TwinPanel s'arrête. Les opérations sont gardées 90 jours. Aucun mot de passe n'y figure, seulement le nom des connexions.
+
+- `Ctrl+J` ou ≡ → Fichiers → **Journal des opérations…** ouvre la liste, la plus récente en haut : date, opération, emplacement (PC ou nom de la connexion) et résultat (réussie, échec, arrêtée, non terminée, annulée).
+- La case de recherche trouve un nom, un dossier ou une connexion (sans tenir compte des majuscules ni des accents) ; deux listes filtrent par sorte d'opération et par période.
+- En bas, tout le détail de l'opération choisie : chaque élément avec son chemin complet, la destination, le message d'erreur. **Copier les détails** le met dans le presse-papiers.
+- **Aller à l'emplacement** (ou double-clic) ouvre dans le panneau actif le dossier où se trouve le résultat, curseur sur l'élément. Une connexion fermée est rouverte.
+- **Annuler cette opération…** remet en place un déplacement ou un renommage, ou retire un dossier ou un fichier créé, après confirmation. `Ctrl+Z` fait de même pour la dernière opération qui peut l'être. L'annulation est prudente : un élément n'est remis en place que s'il est toujours là où l'opération l'a mis et que sa place d'origine est libre ; un élément qui en remplaçait un autre à l'arrivée n'est pas remis ; un dossier créé n'est retiré que s'il est vide, un fichier créé que s'il est vide. Ce qui n'a pas pu être annulé est expliqué.
+- Ne s'annulent pas : une copie, une suppression (celle de la corbeille se restaure depuis la corbeille), un déplacement entre le PC et un serveur ou entre deux serveurs (à refaire dans l'autre sens).
+
+Sur un serveur, avant une suppression, TwinPanel compte tout ce qui sera effacé (fichiers, dossiers, taille) et le dit dans la confirmation ; le bouton choisi d'avance est **Annuler** : `Entrée` ne supprime pas.
 
 ### Propriétés
 
@@ -558,7 +573,11 @@ Le bouton **≡** contient toutes les commandes. Options → Raccourcis permet a
 
 ### Comment annuler une suppression ?
 
-`F8` envoie à la corbeille du système : ouvrez-la avec le bouton **Corbeille** de la barre des disques, puis clic droit → **Restaurer**. Sur un serveur ou dans une archive, il n'y a pas de corbeille. `Ctrl+Z` annule seulement le dernier renommage multiple.
+`F8` envoie à la corbeille du système : ouvrez-la avec le bouton **Corbeille** de la barre des disques, puis clic droit → **Restaurer**. Sur un serveur ou dans une archive, il n'y a pas de corbeille. Le **Journal des opérations** (`Ctrl+J`) montre ce qui a été supprimé, où et quand.
+
+### J'ai fait une fausse manœuvre, que s'est-il passé ?
+
+Ouvrez le **Journal des opérations** (`Ctrl+J`) : la dernière opération est en haut. Tapez un morceau du nom dans la recherche pour retrouver ce qui est arrivé à un fichier ou un dossier, puis **Aller à l'emplacement** pour le voir. Un déplacement, un renommage ou une création s'annulent avec **Annuler cette opération…** ou `Ctrl+Z`.
 
 ### Où sont mes réglages ?
 

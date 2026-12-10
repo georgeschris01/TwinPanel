@@ -12,6 +12,7 @@ A free, modern and complete two-panel file manager. For Windows and for Linux. I
 - Built-in viewer (`F3`) and editor, printing
 - Editable zip, 7z, tar and tar.gz archives, AES-256 encrypted zip, also on a server
 - Search, duplicates, folder comparison, synchronization with profiles
+- Operations log (90 days) with search, and undo of moves, renames and creations (`Ctrl+Z`)
 - Multi-rename, also from media data; info and tags of audio, video and photo files
 - Full properties: Unix permissions, owner and group, NTFS permissions
 - Drag and drop, mouse menus, side buttons, middle click, `Ctrl` + wheel
@@ -209,7 +210,8 @@ All shortcuts can be changed in Options → Shortcuts. In the program, the list 
 | `Ctrl+X` / `Ctrl+C` / `Ctrl+V` | Cut / copy / paste (clipboard, also with Explorer) |
 | `Shift+F6` | Rename |
 | `Ctrl+M` | Multi-rename |
-| `Ctrl+Z` | Undo the last multi-rename |
+| `Ctrl+Z` | Undo the last operation (move, rename, creation) |
+| `Ctrl+J` | Operations log |
 | `F7` | New folder |
 | `F8` / `Del` | Delete |
 | `Alt+Enter` | Properties |
@@ -302,7 +304,20 @@ In path boxes (`F5` / `F6` destination, Search, Synchronization, `Ctrl+L`), `Tab
 
 ### Multi-rename
 
-`Ctrl+M` shows the result before renaming. The name mask accepts `[N]` name, `[N1-3]` first three letters, `[C]` counter, `[YMD]` date, `[h][m][s]` time, `[P]` folder. Search / replace accepts regular expressions. `Ctrl+Z` undoes the last multi-rename.
+`Ctrl+M` shows the result before renaming. The name mask accepts `[N]` name, `[N1-3]` first three letters, `[C]` counter, `[YMD]` date, `[h][m][s]` time, `[P]` folder. Search / replace accepts regular expressions. `Ctrl+Z` undoes the rename (see below).
+
+### Operations log
+
+TwinPanel records every operation on files, on the PC as well as on a server: copy, move, rename, multi-rename, deletion (Recycle Bin or permanent), new folder or file, extraction, archive created, synchronization, restore from the Recycle Bin. Each line is written as soon as the operation starts, then completed at the end: nothing is lost if TwinPanel stops. Operations are kept for 90 days. No password is ever written there, only the names of the connections.
+
+- `Ctrl+J` or ≡ → Files → **Operations log…** opens the list, most recent at the top: date, operation, location (PC or connection name) and result (succeeded, failed, stopped, not finished, undone).
+- The search box finds a name, a folder or a connection (ignoring case and accents); two lists filter by kind of operation and by period.
+- At the bottom, all the details of the selected operation: each item with its full path, the destination, the error message. **Copy details** puts them on the clipboard.
+- **Go to location** (or double-click) opens in the active panel the folder holding the result, cursor on the item. A closed connection is reopened.
+- **Undo this operation…** puts a move or a rename back, or removes a created folder or file, after confirmation. `Ctrl+Z` does the same for the last operation that can be undone. Undo is careful: an item is only put back if it is still where the operation put it and its original place is free; an item that replaced another one at the destination is not put back; a created folder is only removed if it is empty, a created file only if it is empty. Whatever could not be undone is explained.
+- Cannot be undone: a copy, a deletion (a Recycle Bin one is restored from the Recycle Bin), a move between the PC and a server or between two servers (redo it the other way).
+
+On a server, before a deletion, TwinPanel counts everything that will be erased (files, folders, size) and says so in the confirmation; the preselected button is **Cancel**: `Enter` does not delete.
 
 ### Properties
 
@@ -558,7 +573,11 @@ The **≡** button contains all the commands. Options → Shortcuts also lets yo
 
 ### How do I undo a deletion?
 
-`F8` sends to the system trash: open it with the **Recycle Bin** button in the drive bar, then right-click → **Restore**. On a server or in an archive, there is no recycle bin. `Ctrl+Z` only undoes the last multi-rename.
+`F8` sends to the system trash: open it with the **Recycle Bin** button in the drive bar, then right-click → **Restore**. On a server or in an archive, there is no recycle bin. The **Operations log** (`Ctrl+J`) shows what was deleted, where and when.
+
+### I made a wrong move, what happened?
+
+Open the **Operations log** (`Ctrl+J`): the last operation is at the top. Type part of the name in the search box to find what happened to a file or folder, then **Go to location** to see it. A move, a rename or a creation can be undone with **Undo this operation…** or `Ctrl+Z`.
 
 ### Where are my settings?
 

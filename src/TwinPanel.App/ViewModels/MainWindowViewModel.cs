@@ -8,6 +8,7 @@ using TwinPanel.Core;
 using TwinPanel.Core.Archives;
 using TwinPanel.Core.Compare;
 using TwinPanel.Core.Customization;
+using TwinPanel.Core.Journal;
 using TwinPanel.Core.Navigation;
 using TwinPanel.Core.Operations;
 using TwinPanel.Core.Remote;
@@ -23,7 +24,6 @@ public partial class MainWindowViewModel : ObservableObject
     private readonly IDialogService _dialogs;
     private readonly SettingsStore _store;
     private AppSettings _settings = new();
-    private RenameLog? _lastRename;
     private readonly ToolLauncher _tools;
     private readonly Avalonia.Threading.DispatcherTimer _quickViewTimer;
     private string? _quickViewPath;
@@ -36,6 +36,7 @@ public partial class MainWindowViewModel : ObservableObject
         _recent = new RecentFolders(Path.Combine(Path.GetDirectoryName(store.FilePath)!, "history.json"));
         _transfers = new TransferQueueStore(Path.Combine(Path.GetDirectoryName(store.FilePath)!, "transfers.json"));
         _syncProfiles = new SyncProfileStore(Path.Combine(Path.GetDirectoryName(store.FilePath)!, "sync-profiles.json"));
+        _ = Journal; // le journal des opérations est prêt avant la première opération
         Left = new FilePanelViewModel(sources);
         Right = new FilePanelViewModel(sources);
 
@@ -447,6 +448,7 @@ public partial class MainWindowViewModel : ObservableObject
         try
         {
             var path = FileOperations.CreateFile(ActivePanel.Current.CurrentPath, name);
+            RecordInJournal(JournalKind.CreateFile, [path]);
             await ActivePanel.Current.NavigateAsync(ActivePanel.Current.CurrentPath, selectName: Path.GetFileName(path));
             await _tools.EditAsync(path);
         }
@@ -548,9 +550,11 @@ public partial class MainWindowViewModel : ObservableObject
 
         if (sourceFolder is null) ActivePanel.Current.MarkAll(false);
         var title = L.F("{0} de {1} vers {2}", (move ? L.T("Déplacement") : L.T("Copie")), what, dest);
+        var entry = NewJournalEntry(move ? JournalKind.Move : JournalKind.Copy, sources, dest);
+        if (move) entry.Moves = LocalMoves(sources, dest);
         var job = new OperationJobViewModel(title, transfer: true, (progress, ct, pause) => move
             ? FileOperations.MoveAsync(sources, dest, policy, progress, ct, pause)
-            : FileOperations.CopyAsync(sources, dest, policy, progress, ct, pause));
+            : FileOperations.CopyAsync(sources, dest, policy, progress, ct, pause)) { Journal = entry };
         FollowTransfer(job, items, sourceDir, dest);
         Operations.Start(job);
     }
@@ -607,10 +611,12 @@ public partial class MainWindowViewModel : ObservableObject
         try
         {
             var path = FileOperations.Rename(item.FullPath, newName);
+            RecordInJournal(JournalKind.Rename, [item.FullPath], [new JournalMove(item.FullPath, path)]);
             await ActivePanel.Current.NavigateAsync(ActivePanel.Current.CurrentPath, selectName: Path.GetFileName(path));
         }
         catch (Exception ex) when (ex is FileOperationException or IOException or UnauthorizedAccessException)
         {
+            RecordInJournal(JournalKind.Rename, [item.FullPath], error: ex.Message);
             await _dialogs.ShowErrorAsync(L.T("Renommer"), ex.Message);
         }
     }
@@ -651,33 +657,10 @@ public partial class MainWindowViewModel : ObservableObject
 
         var log = await _dialogs.ShowMultiRenameAsync(entries, move);
         if (log is null) return;
-        _lastRename = log;
-        _lastRenameMove = move;
+        RecordInJournal(JournalKind.MultiRename, log.Items.Select(i => i.OldPath), log.Items.Select(i => new JournalMove(i.OldPath, i.NewPath)));
         tab.MarkAll(false);
         await RefreshAll();
         StatusMessage = L.F("{0} élément(s) renommé(s). Ctrl+Z pour annuler.", log.Items.Count);
-    }
-
-    /// <summary>Renommage multiple fait sur un serveur : comment l'annuler (null : disque du PC).</summary>
-    private Func<string, string, CancellationToken, Task>? _lastRenameMove;
-
-    /// <summary>Ctrl+Z : annule le dernier renommage multiple.</summary>
-    [RelayCommand]
-    private async Task UndoRename()
-    {
-        if (_lastRename is null) { StatusMessage = L.T("Rien à annuler."); return; }
-        try
-        {
-            if (_lastRenameMove is { } move) await MultiRename.UndoAsync(_lastRename, move);
-            else MultiRename.Undo(_lastRename);
-            StatusMessage = L.F("Renommage annulé ({0} élément(s)).", _lastRename.Items.Count);
-            _lastRename = null;
-            await RefreshAll();
-        }
-        catch (Exception ex) when (ex is FileOperationException or IOException or UnauthorizedAccessException)
-        {
-            await _dialogs.ShowErrorAsync(L.T("Annuler le renommage"), ex.Message);
-        }
     }
 
     // ---- F7 / F8 -------------------------------------------------------------------------
@@ -690,7 +673,8 @@ public partial class MainWindowViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(name)) return;
         try
         {
-            FileOperations.CreateDirectory(ActivePanel.Current.CurrentPath, name);
+            var created = FileOperations.CreateDirectory(ActivePanel.Current.CurrentPath, name);
+            RecordInJournal(JournalKind.CreateFolder, [created]);
             await ActivePanel.Current.NavigateAsync(ActivePanel.Current.CurrentPath, selectName: name.Trim());
         }
         catch (Exception ex) when (ex is FileOperationException or IOException or UnauthorizedAccessException)
@@ -715,7 +699,7 @@ public partial class MainWindowViewModel : ObservableObject
         var paths = items.Select(i => i.FullPath).ToList();
         ActivePanel.Current.MarkAll(false);
         var job = new OperationJobViewModel(L.F("Suppression de {0}", what), transfer: false,
-            (progress, ct, _) => FileOperations.DeleteAsync(paths, recycle, progress, ct));
+            (progress, ct, _) => FileOperations.DeleteAsync(paths, recycle, progress, ct)) { Journal = NewJournalEntry(recycle ? JournalKind.Trash : JournalKind.Delete, paths) };
         if (recycle) AfterTrashJob(job, () => Task.CompletedTask); // la corbeille se remplit : son icône et ses panneaux suivent
         Operations.Start(job);
     }
@@ -828,7 +812,12 @@ public partial class MainWindowViewModel : ObservableObject
             await using var ls = SyncViewModel.CreateSide(request.Left, remote);
             await using var rs = SyncViewModel.CreateSide(request.Right, remote);
             await FolderSync.ExecuteAsync(ls, rs, request.Plan, progress, ct, pause);
-        }, ct)));
+        }, ct))
+        {
+            // Journal : les fichiers écrits, de chaque côté.
+            Journal = NewJournalEntry(JournalKind.Sync, request.Plan.Where(p => p.Action != SyncAction.None && !p.Item.IsDirectory)
+                .Select(p => CombinePanelPath(p.Action == SyncAction.CopyToRight ? request.Right : request.Left, p.Item.RelativePath))),
+        });
     }
 
     /// <summary>
@@ -1054,7 +1043,8 @@ public partial class MainWindowViewModel : ObservableObject
         Operations.Start(new OperationJobViewModel(L.F("{0} de {1} depuis {2}", (move ? L.T("Déplacement") : L.T("Extraction")), what, Path.GetFileName(archive)), transfer: true,
             (progress, ct, pause) => move
                 ? ArchiveEditor.MoveOutAsync(archive, keys, innerBase, dest, policy, progress, ct, pause)
-                : ArchiveService.ExtractAsync(archive, keys, innerBase, dest, policy, progress, ct, pause)) { ExclusiveKey = move ? archive : null });
+                : ArchiveService.ExtractAsync(archive, keys, innerBase, dest, policy, progress, ct, pause))
+            { ExclusiveKey = move ? archive : null, Journal = NewJournalEntry(move ? JournalKind.Move : JournalKind.Extract, items.Select(i => i.FullPath), dest) });
     }
 
     /// <summary>Alt+F9 : extraire toute l'archive sous le curseur, dans un dossier à son nom à côté d'elle (modifiable). Archive et destination : PC ou serveur.</summary>
@@ -1083,7 +1073,8 @@ public partial class MainWindowViewModel : ObservableObject
             source is null && target.Session is null
                 ? ArchiveService.ExtractAsync(archive.FullPath, [""], "", target.Path, policy, progress, ct, pause)
                 : Task.Run(() => RemoteArchives.ExtractAsync(source, source is null ? null : ToRemoteItem(archive), archive.FullPath,
-                    target.Session, target.Path, policy, progress, ct, pause), ct)));
+                    target.Session, target.Path, policy, progress, ct, pause), ct))
+            { Journal = NewJournalEntry(JournalKind.Extract, [archive.FullPath], target.Session is null ? target.Path : request.Destination) });
     }
 
     /// <summary>Ajoute un nom à un chemin de panneau (PC ou « sftp://… »).</summary>
@@ -1163,7 +1154,8 @@ public partial class MainWindowViewModel : ObservableObject
         Operations.Start(new OperationJobViewModel(L.F("Création de {0}", fileName), transfer: false, (progress, ct, pause) =>
             source is null && dest.Session is null
                 ? ArchiveService.CreateAsync(localSources, dest.Path, kind, progress, ct, pause, password)
-                : Task.Run(() => RemoteArchives.CreateAsync(source, remoteItems, localSources, dest.Session, dest.Path, kind, progress, ct, pause, password), ct)));
+                : Task.Run(() => RemoteArchives.CreateAsync(source, remoteItems, localSources, dest.Session, dest.Path, kind, progress, ct, pause, password), ct))
+            { Journal = NewJournalEntry(JournalKind.Pack, localSources, dest.Session is null ? dest.Path : pack.Path) });
     }
 
     /// <summary>Tester l'archive sous le curseur (lecture complète, contrôle des sommes CRC).</summary>

@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using TwinPanel.App.Services;
 using TwinPanel.Core;
 using TwinPanel.Core.Archives;
+using TwinPanel.Core.Journal;
 using TwinPanel.Core.Operations;
 using TwinPanel.Core.Remote;
 using TwinPanel.Core.Settings;
@@ -624,16 +625,19 @@ public partial class MainWindowViewModel
 
         RemoteSession? dst = null;
         string destPath;
+        string destPanel; // la destination telle qu'affichée dans un panneau (journal des opérations)
         if (PanelRemotePath.TryParse(destText, out var remoteDest))
         {
             dst = _remote.Find(remoteDest.Session);
             if (dst is null) { await _dialogs.ShowErrorAsync(verb, L.F("La connexion « {0} » n'est pas ouverte.", remoteDest.Session)); return true; }
             destPath = remoteDest.Path;
+            destPanel = remoteDest.ToString();
         }
         else
         {
             if (src is null) return false; // local → local : le chemin habituel s'en charge
             destPath = Path.IsPathRooted(destText) ? destText : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), destText);
+            destPanel = destPath;
             if (ArchivePath.TrySplit(destPath, out var targetArchive, out var targetInner))
             {
                 await AddToArchiveAsync(targetArchive, targetInner, items, move, forced ?? request.Policy, src);
@@ -682,8 +686,22 @@ public partial class MainWindowViewModel
             if (fromPanel) ActivePanel.Current.MarkAll(false);
             Operations.Start(new OperationJobViewModel(L.F("{0} de {1} vers {2}:{3}", (move ? L.T("Déplacement") : L.T("Envoi")), what, server.Profile.Name, destPath), transfer: true,
                 (progress, ct, pause) => Task.Run(() => RemoteArchives.ExtractToServerAsync(server, archive, keys, innerBase, destPath, policy, move, progress, ct, pause), ct))
-                { ExclusiveKey = move ? archive : null });
+                { ExclusiveKey = move ? archive : null, Journal = NewJournalEntry(move ? JournalKind.Move : JournalKind.Extract, items.Select(i => i.FullPath), destPanel) });
             return true;
+        }
+
+        // Journal : sur un même serveur, un déplacement pourra être annulé pour les éléments qui n'écrasaient rien à l'arrivée.
+        var journal = NewJournalEntry(move ? JournalKind.Move : JournalKind.Copy, items.Select(i => i.FullPath), destPanel);
+        if (move && src is not null && src == dst)
+        {
+            try
+            {
+                var there = (await dst.UseAsync(fs => fs.ListAsync(destPath, CancellationToken.None), CancellationToken.None))
+                    .Select(e => e.Name).ToHashSet(StringComparer.Ordinal);
+                journal.Moves = items.Where(i => !there.Contains(i.Name))
+                    .Select(i => new JournalMove(i.FullPath, CombinePanelPath(destPanel, i.Name))).ToList();
+            }
+            catch (Exception ex) when (ex is RemoteException or IOException) { /* dossier illisible : noté, mais sans annulation possible */ }
         }
 
         ActivePanel.Current.MarkAll(false);
@@ -703,7 +721,7 @@ public partial class MainWindowViewModel
             Move = move,
             LocalPaths = items.Select(i => i.FullPath).ToList(),
             Items = items.Select(ToRemoteItem).ToList(),
-        }, src, dst, job => FollowTransfer(job, items, sourceDir, dst is null ? destPath : destText));
+        }, src, dst, job => FollowTransfer(job, items, sourceDir, dst is null ? destPath : destText), journal);
         return true;
     }
 
@@ -720,6 +738,7 @@ public partial class MainWindowViewModel
         {
             var dir = RemotePart(ActivePanel.Current.CurrentPath);
             await session.UseAsync(fs => fs.CreateDirectoryAsync(RemotePath.Combine(dir, name), CancellationToken.None), CancellationToken.None);
+            RecordInJournal(JournalKind.CreateFolder, [CombinePanelPath(ActivePanel.Current.CurrentPath, name)]);
             await ActivePanel.Current.NavigateAsync(ActivePanel.Current.CurrentPath, selectName: name);
         }
         catch (Exception ex) when (ex is RemoteException or IOException) { await _dialogs.ShowErrorAsync(L.T("Nouveau dossier"), ex.Message); }
@@ -732,12 +751,34 @@ public partial class MainWindowViewModel
         var items = ActivePanel.Current.TargetEntries;
         if (items.Count == 0) return true;
         var what = items.Count == 1 ? $"« {items[0].Name} »" : L.F("{0} éléments", items.Count);
-        if (!await _dialogs.ConfirmAsync(L.T("Supprimer"), L.F("Supprimer DÉFINITIVEMENT {0} sur {1} ?\n", what, session.Profile.Name) +
-                                                      L.T("Il n'y a pas de corbeille sur un serveur."))) return true;
         var remoteItems = items.Select(ToRemoteItem).ToList();
+
+        // Confirmation renforcée : on compte d'abord tout ce qui sera effacé (sous-dossiers compris).
+        var count = (Bytes: remoteItems.Where(i => !i.IsDirectory).Sum(i => i.Size), Files: remoteItems.Count(i => !i.IsDirectory), Folders: 0);
+        if (remoteItems.Any(i => i.IsDirectory))
+        {
+            try
+            {
+                bool counted = await _dialogs.RunWithProgressAsync(L.T("Supprimer"), L.F("Comptage de ce qui sera supprimé sur {0}…", session.Profile.Name),
+                    async (_, ct) => count = await Task.Run(() => TwinPanel.Core.Rights.RightsApplier.MeasureAsync(new SessionRightsTarget(session), remoteItems, null, ct), ct));
+                if (!counted) return true; // comptage arrêté : rien n'est supprimé
+            }
+            catch (Exception ex) when (ex is RemoteException or IOException)
+            {
+                await _dialogs.ShowErrorAsync(L.T("Supprimer"), ex.Message);
+                return true;
+            }
+        }
+        var nl = Environment.NewLine;
+        var message = L.F("Supprimer DÉFINITIVEMENT {0} sur {1} ?", what, session.Profile.Name) + nl + nl
+            + L.F("En tout : {0} fichier(s) dans {1} dossier(s), {2}.", count.Files, count.Folders, FileEntry.FormatSize(count.Bytes)) + nl + nl
+            + L.T("Il n'y a pas de corbeille sur un serveur : cette suppression ne pourra pas être annulée.");
+        if (!await _dialogs.ConfirmDangerAsync(L.T("Supprimer sur le serveur"), message, L.T("Supprimer définitivement"))) return true;
+
         ActivePanel.Current.MarkAll(false);
         Operations.Start(new OperationJobViewModel(L.F("Suppression de {0} sur {1}", what, session.Profile.Name), transfer: false,
-            (p, ct, _) => Task.Run(() => RemoteTransfer.DeleteAsync(session, remoteItems, p, ct), ct)));
+            (p, ct, _) => Task.Run(() => RemoteTransfer.DeleteAsync(session, remoteItems, p, ct), ct))
+            { Journal = NewJournalEntry(JournalKind.Delete, items.Select(i => i.FullPath)) });
         return true;
     }
 
@@ -755,9 +796,14 @@ public partial class MainWindowViewModel
             var from = RemotePart(item.FullPath);
             var to = RemotePath.Combine(RemotePath.Parent(from) ?? "/", newName);
             await session.UseAsync(fs => fs.RenameAsync(from, to, overwrite: false, CancellationToken.None), CancellationToken.None);
+            RecordInJournal(JournalKind.Rename, [item.FullPath], [new JournalMove(item.FullPath, CombinePanelPath(JournalUndo.ParentOf(item.FullPath), newName))]);
             await ActivePanel.Current.NavigateAsync(ActivePanel.Current.CurrentPath, selectName: newName);
         }
-        catch (Exception ex) when (ex is RemoteException or IOException) { await _dialogs.ShowErrorAsync(L.T("Renommer"), ex.Message); }
+        catch (Exception ex) when (ex is RemoteException or IOException)
+        {
+            RecordInJournal(JournalKind.Rename, [item.FullPath], error: ex.Message);
+            await _dialogs.ShowErrorAsync(L.T("Renommer"), ex.Message);
+        }
         return true;
     }
 
@@ -773,7 +819,10 @@ public partial class MainWindowViewModel
             var remote = RemotePath.Combine(RemotePart(ActivePanel.Current.CurrentPath), name);
             var exists = await session.UseAsync(fs => fs.StatAsync(remote, CancellationToken.None), CancellationToken.None);
             if (exists is null)
+            {
                 await session.UseAsync(fs => fs.UploadAsync(new MemoryStream(), remote, CancellationToken.None), CancellationToken.None);
+                RecordInJournal(JournalKind.CreateFile, [CombinePanelPath(ActivePanel.Current.CurrentPath, name)]);
+            }
             await ActivePanel.Current.NavigateAsync(ActivePanel.Current.CurrentPath, selectName: name);
             if (ActivePanel.Current.CurrentItem is { IsDirectory: false } created && created.Name == name)
                 await RemoteEditAsync(created.Entry, internalEditor: false);

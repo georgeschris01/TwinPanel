@@ -23,7 +23,9 @@ public partial class MainWindowViewModel
     /// une connexion rapide n'a rien qui permette de la retrouver.
     /// </summary>
     /// <param name="follow">Appelé avec l'opération juste avant son départ (curseur à la fin du transfert).</param>
-    private void StartTransfer(SavedTransfer transfer, RemoteSession? src, RemoteSession? dst, Action<OperationJobViewModel>? follow = null)
+    /// <param name="journal">Sa ligne dans le journal des opérations (null : transfert repris, déjà noté à son départ).</param>
+    private void StartTransfer(SavedTransfer transfer, RemoteSession? src, RemoteSession? dst, Action<OperationJobViewModel>? follow = null,
+        TwinPanel.Core.Journal.JournalEntry? journal = null)
     {
         int retries = Math.Clamp(_settings.Behavior.TransferRetries, 0, 10);
         var (items, locals, dest, policy, move) = (transfer.Items, transfer.LocalPaths, transfer.Destination, transfer.Policy, transfer.Move);
@@ -54,7 +56,7 @@ public partial class MainWindowViewModel
         transfer.Live = resume;
         transfer.HasJob = true;
         if (keep) _transfers.Add(transfer);
-        var job = new OperationJobViewModel(transfer.Title, transfer: true, work, resume) { Saved = keep ? transfer : null };
+        var job = new OperationJobViewModel(transfer.Title, transfer: true, work, resume) { Saved = keep ? transfer : null, Journal = journal };
         follow?.Invoke(job);
         Operations.Start(job);
     }

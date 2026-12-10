@@ -83,7 +83,7 @@ public partial class MainWindowViewModel
                 catch (FileOperationException ex) { lock (errors) errors.Add(ex.Message); }
             }
             progress.Report(new TransferProgress(string.Empty, 0, 0, items.Count, items.Count));
-        }, ct));
+        }, ct)) { Journal = NewJournalEntry(TwinPanel.Core.Journal.JournalKind.Restore, entries.Select(e => e.Name)) };
         AfterTrashJob(job, async () =>
         {
             if (skipped.Count > 0)
@@ -103,7 +103,7 @@ public partial class MainWindowViewModel
         if (entries.Count == 0) return true;
         if (!await _dialogs.ConfirmAsync(L.T("Supprimer"), L.F("Supprimer DÉFINITIVEMENT {0} de la corbeille ?", Describe(entries)))) return true;
         ActivePanel.Current.MarkAll(false);
-        StartTrashDelete(L.F("Suppression de {0}", Describe(entries)), () => TrashItems(entries));
+        StartTrashDelete(L.F("Suppression de {0}", Describe(entries)), () => TrashItems(entries), entries.Select(e => e.Name));
         return true;
     }
 
@@ -123,10 +123,11 @@ public partial class MainWindowViewModel
             return;
         }
         if (!await _dialogs.ConfirmAsync(L.T("Vider la corbeille"), L.F("Supprimer DÉFINITIVEMENT les {0} éléments de la corbeille ?", items.Count))) return;
-        StartTrashDelete(L.T("Vider la corbeille"), () => items);
+        StartTrashDelete(L.T("Vider la corbeille"), () => items, items.Select(i => i.OriginalPath));
     }
 
-    private void StartTrashDelete(string title, Func<IReadOnlyList<RecycleItem>> list)
+    /// <param name="names">Ce qui est noté dans le journal des opérations.</param>
+    private void StartTrashDelete(string title, Func<IReadOnlyList<RecycleItem>> list, IEnumerable<string> names)
     {
         var errors = new List<string>();
         var job = new OperationJobViewModel(title, transfer: false, (progress, ct, _) => Task.Run(() =>
@@ -140,7 +141,7 @@ public partial class MainWindowViewModel
                 catch (FileOperationException ex) { lock (errors) errors.Add(ex.Message); }
             }
             progress.Report(new TransferProgress(string.Empty, 0, 0, items.Count, items.Count));
-        }, ct));
+        }, ct)) { Journal = NewJournalEntry(TwinPanel.Core.Journal.JournalKind.Delete, names) };
         AfterTrashJob(job, async () =>
         {
             if (errors.Count > 0) await _dialogs.ShowListAsync(L.T("Supprimer"), L.T("Erreurs :"), errors);
@@ -206,7 +207,8 @@ public partial class MainWindowViewModel
         }
         ActivePanel.Current.MarkAll(false);
         var job = new OperationJobViewModel(L.F("{0} de {1} vers {2}", L.T("Copie"), what, dest), transfer: true,
-            (progress, ct, pause) => FileOperations.CopyNamedAsync(named, dest, policy, progress, ct, pause));
+            (progress, ct, pause) => FileOperations.CopyNamedAsync(named, dest, policy, progress, ct, pause))
+            { Journal = NewJournalEntry(TwinPanel.Core.Journal.JournalKind.Copy, items.Select(i => i.Name), dest) };
         FollowTransfer(job, items, sourceDir, dest);
         Operations.Start(job);
         return true;

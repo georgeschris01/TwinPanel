@@ -51,6 +51,9 @@ public partial class OperationJobViewModel : ObservableObject
     /// <summary>Sa fiche dans la liste des transferts gardés ; null s'il ne survit pas à une fermeture.</summary>
     public TwinPanel.Core.Remote.SavedTransfer? Saved { get; init; }
 
+    /// <summary>Sa ligne dans le journal des opérations (notée au départ et à la fin par le gestionnaire) ; null : pas notée.</summary>
+    public TwinPanel.Core.Journal.JournalEntry? Journal { get; init; }
+
     [ObservableProperty] private string _title;
     [ObservableProperty] private string _detail;
     [ObservableProperty] private double _percent;

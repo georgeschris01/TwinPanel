@@ -35,6 +35,24 @@ public sealed class DialogService(Window owner) : IDialogService
     public async Task<bool> ConfirmAsync(string title, string message) =>
         await ShowButtonsAsync(title, message, (L.T("Oui"), true), (L.T("Non"), false)) is true;
 
+    public async Task<bool> ConfirmDangerAsync(string title, string message, string actionLabel)
+    {
+        var dialog = CreateWindow(title);
+        bool confirmed = false;
+        var action = new Button { Content = actionLabel, MinWidth = 80 };
+        var cancel = new Button { Content = L.T("Annuler"), MinWidth = 90, IsDefault = true, IsCancel = true, Classes = { "accent" } };
+        action.Click += (_, _) => { confirmed = true; dialog.Close(); };
+        cancel.Click += (_, _) => dialog.Close();
+        dialog.Content = Layout(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, MaxWidth = 560 }, Buttons(action, cancel));
+        dialog.Opened += (_, _) => cancel.Focus();
+        await dialog.ShowDialog(owner);
+        return confirmed;
+    }
+
+    public Task ShowJournalAsync(TwinPanel.Core.Journal.OperationJournal journal, Func<TwinPanel.Core.Journal.JournalEntry, Task<bool>> undo,
+        Func<TwinPanel.Core.Journal.JournalEntry, Task> goTo) =>
+        new Views.JournalWindow(journal, undo, goTo).ShowDialog(owner);
+
     public async Task ShowErrorAsync(string title, string message) =>
         await ShowButtonsAsync(title, message, ("OK", true));
 

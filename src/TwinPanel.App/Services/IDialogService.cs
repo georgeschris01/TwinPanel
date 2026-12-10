@@ -12,6 +12,11 @@ public sealed record TransferRequest(string Destination, ConflictPolicy? Policy)
 public interface IDialogService
 {
     Task<bool> ConfirmAsync(string title, string message);
+    /// <summary>Confirmation d'une action qu'on ne peut pas défaire : « Annuler » est le bouton par défaut (Entrée ne confirme pas).</summary>
+    Task<bool> ConfirmDangerAsync(string title, string message, string actionLabel);
+    /// <summary>Fenêtre du journal des opérations (Ctrl+J).</summary>
+    Task ShowJournalAsync(TwinPanel.Core.Journal.OperationJournal journal, Func<TwinPanel.Core.Journal.JournalEntry, Task<bool>> undo,
+        Func<TwinPanel.Core.Journal.JournalEntry, Task> goTo);
     /// <summary>selectLength : nombre de caractères présélectionnés (ex. le nom sans l'extension).</summary>
     Task<string?> PromptAsync(string title, string message, string defaultValue = "", int? selectLength = null);
     /// <summary>Mot de passe d'une archive à ouvrir ; null si annulé.</summary>

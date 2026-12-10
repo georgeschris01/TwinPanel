@@ -15,6 +15,9 @@ public static class ReleaseNotes
     /// <summary>Nouvelles fonctionnalités. windows : faux sous Linux (les lignes propres à Windows sont retirées).</summary>
     public static IReadOnlyList<string> Features(bool windows) =>
     [
+        L.T("Journal des opérations (Ctrl+J) : chaque copie, déplacement, renommage, suppression ou création, sur le PC et sur les serveurs, gardé 90 jours, avec recherche et « Aller à l'emplacement »."),
+        L.T("Ctrl+Z annule la dernière opération qui peut l'être (déplacement, renommage, création), et le journal annule n'importe laquelle, après confirmation et sans rien écraser."),
+        L.T("Suppression sur un serveur : la confirmation dit combien de fichiers et de dossiers seront effacés, et Entrée ne supprime plus (« Annuler » choisi d'avance)."),
         L.T("Capacité du disque en bas de chaque panneau, à côté du total des fichiers : jauge et « 120 Go libres sur 476 Go ». Aussi sur les serveurs SFTP, SCP et WebDAV qui la donnent."),
         L.T("Une petite jauge sous chaque disque de la barre des lecteurs (rouge au-delà de 90 % utilisés)."),
         L.T("Vue « Ce PC » (Alt+F1, ou le bouton en forme d'écran au début de la barre des lecteurs) : tous les disques avec leur nom, une grande jauge et leur place libre ; un clic ouvre le disque."),

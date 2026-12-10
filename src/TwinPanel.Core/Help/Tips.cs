@@ -23,6 +23,7 @@ public static class Tips
         L.T("Tape simplement les premières lettres d'un nom pour le trouver dans la liste."),
         L.T("Espace sur un dossier calcule sa taille. L'option « Taille des dossiers » les calcule toutes."),
         L.T("Ctrl+B : vue à plat, tous les fichiers des sous-dossiers dans une seule liste."),
+        L.T("Une fausse manœuvre ? Ctrl+J ouvre le journal des opérations ; Ctrl+Z annule le dernier déplacement ou renommage."),
         L.T("Ctrl+Maj+J : enregistre tes onglets en jeu, et rappelle-les d'un clic."),
         L.T("Ctrl+M : renomme plusieurs fichiers, aussi selon les médias : titre, artiste, date de prise de vue."),
         L.T("Ctrl+Q : aperçu du fichier sous le curseur dans l'autre panneau."),

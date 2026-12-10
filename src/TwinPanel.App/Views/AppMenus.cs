@@ -113,7 +113,7 @@ public static class AppMenus
         }
         Add(files.Items, Cmd(vm, "ClipboardCut", L.T("Couper")), Cmd(vm, "ClipboardCopy", L.T("Copier")), Cmd(vm, "ClipboardPaste", L.T("Coller")));
         files.Items.Add(new Separator());
-        Add(files.Items, Cmd(vm, "MultiRenameFiles", L.T("Renommage multiple…")), Cmd(vm, "UndoRename"));
+        Add(files.Items, Cmd(vm, "MultiRenameFiles", L.T("Renommage multiple…")), Cmd(vm, "UndoRename", L.T("Annuler la dernière opération…")), Cmd(vm, "ShowJournal", L.T("Journal des opérations…")));
         files.Items.Add(new Separator());
         Add(files.Items, Cmd(vm, "PackArchive", L.T("Compresser…")), Cmd(vm, "UnpackArchive", L.T("Décompresser…")), Cmd(vm, "TestArchive"));
         files.Items.Add(new Separator());
