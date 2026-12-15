@@ -72,6 +72,7 @@ public partial class App : Application
             desktop.ShutdownRequested += (_, _) =>
             {
                 vm.StopRemoteEdits();
+                vm.StopAutoSync();
                 TwinPanel.Core.Archives.ArchivePasswords.ForgetAll();
                 Task.Run(vm.ShutdownRemoteAsync).Wait(TimeSpan.FromSeconds(5));
             };

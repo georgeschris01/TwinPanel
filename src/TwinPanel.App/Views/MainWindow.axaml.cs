@@ -43,6 +43,7 @@ public partial class MainWindow : Window
         {
             if (DataContext is not MainWindowViewModel vm) return;
             await vm.InitializeAsync();
+            vm.StartAutoSync();
             MainWindowViewModel.CleanOldStaging();
             LeftPanel.FocusList();
             await vm.OfferFirstStartSyncAsync();

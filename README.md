@@ -11,7 +11,7 @@ Gestionnaire de fichiers à deux panneaux, gratuit, moderne et complet. Pour Win
 - Terminal intégré sur le PC et sur les serveurs SSH : onglets, côte à côte, commandes enregistrées, recherche
 - Visionneuse (`F3`) et éditeur intégrés, impression
 - Archives zip, 7z, tar, tar.gz modifiables, zip chiffré AES-256, aussi sur un serveur
-- Recherche, doublons, comparaison de dossiers, synchronisation avec profils
+- Recherche, doublons, comparaison de dossiers, synchronisation avec profils, aussi automatique
 - Journal des opérations (90 jours) avec recherche, et annulation des déplacements, renommages et créations (`Ctrl+Z`)
 - Renommage multiple, aussi selon les infos des médias ; infos et tags des fichiers audio, vidéo et photo
 - Propriétés complètes : droits Unix, propriétaire et groupe, droits NTFS
@@ -346,6 +346,21 @@ Sur un serveur, les tailles sont comparées d'abord. En SSH, le serveur calcule 
 `Ctrl+Maj+S` ouvre la synchronisation. Choisissez les dossiers et le sens, cliquez sur **Comparer**, vérifiez la liste, puis lancez. Cliquez sur une flèche pour changer l'action d'une ligne. Rien n'est copié sans cette étape.
 
 Un **profil** garde les dossiers, le sens et les options.
+
+### Synchronisation automatique
+
+Un profil peut se synchroniser tout seul, sans ouvrir la fenêtre. Dans `Ctrl+Maj+S`, choisissez les dossiers, le sens et les options, cochez **Synchroniser automatiquement ce profil**, puis cliquez sur **Enregistrer…**. Pour l'arrêter, décochez et enregistrez à nouveau.
+
+Comment ça marche :
+
+- **Quand** : seulement pendant que TwinPanel est ouvert. Un premier passage a lieu peu après le démarrage. Un dossier du PC est surveillé : quelques secondes après un changement (fichier ajouté, modifié, renommé), la synchronisation part. Un serveur ne prévient pas de ses changements : il est vérifié toutes les N minutes (case **Vérifier aussi toutes les … minutes**, 15 par défaut). Cette vérification sert aussi de filet pour le PC.
+- **Serveur fermé** : la synchronisation attend. Elle part dès que vous ouvrez sa connexion. Aucun mot de passe n'est demandé à votre place.
+- **Sens** : celui du profil. Dans les deux sens, ce qui a changé d'un côté est copié de l'autre. De gauche à droite, rien n'est jamais écrit à gauche (et l'inverse).
+- **Rien n'est jamais supprimé.** Un fichier supprimé d'un côté n'est pas supprimé de l'autre, et il n'est pas recréé non plus : il est signalé. Pour le supprimer aussi de l'autre côté, faites-le vous-même. Pour le récupérer, lancez une synchronisation à la main.
+- **Modifié des deux côtés** : TwinPanel ne choisit pas. Le fichier reste tel quel de chaque côté et il est signalé. Gardez la bonne version, copiez-la de l'autre côté, et la synchronisation reprend pour ce fichier.
+- **Mémoire** : après chaque passage, TwinPanel retient l'état des deux dossiers. C'est ainsi qu'il sait quel côté a changé, même si une version plus ancienne a été remise. Au tout premier passage, il n'a pas encore de mémoire : il suit la règle de la synchronisation manuelle (le plus récent gagne, et un fichier de même date mais de taille différente est signalé).
+
+L'indicateur **Synchro auto**, en haut à droite, apparaît dès qu'un profil est automatique. Cliquez dessus pour voir l'état de chaque profil (à jour, en cours, en attente d'un serveur, erreur), **Synchroniser maintenant** ou **Pause**. Un point orange signale quelque chose à voir : cliquez sur le profil pour la liste. La pause dure jusqu'à la reprise ou jusqu'à la prochaine ouverture de TwinPanel. Chaque passage qui copie quelque chose est noté dans le journal des opérations (`Ctrl+J`), avec les problèmes nouveaux.
 
 ## Serveurs
 

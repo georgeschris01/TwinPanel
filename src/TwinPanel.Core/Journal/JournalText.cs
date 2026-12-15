@@ -72,7 +72,9 @@ public static class JournalText
         if (e.Kind is JournalKind.CreateFolder or JournalKind.CreateFile)
             return $"{KindLabel(e.Kind)} {what}";
         if (e.Kind == JournalKind.Sync)
-            return L.F("Synchronisation : {0} fichier(s) copié(s)", e.Items.Count);
+            return e.AutoSyncProfile is { } profile
+                ? L.F("Synchronisation automatique « {0} » : {1} fichier(s) copié(s)", profile, e.Items.Count)
+                : L.F("Synchronisation : {0} fichier(s) copié(s)", e.Items.Count);
         if (e.Destination is { } dest && e.Kind is not (JournalKind.Delete or JournalKind.Trash))
             return e.Kind == JournalKind.Pack ? L.F("{0} {1} depuis {2}", KindLabel(e.Kind), $"« {JournalUndo.NameOf(dest)} »", what)
                                              : L.F("{0} de {1} vers {2}", KindLabel(e.Kind), what, dest);

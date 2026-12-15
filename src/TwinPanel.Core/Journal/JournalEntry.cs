@@ -57,6 +57,8 @@ public sealed class JournalEntry
     public DateTimeOffset? UndoneAt { get; set; }
     /// <summary>Pour une ligne « Annulation » : l'opération annulée.</summary>
     public Guid? UndoOf { get; set; }
+    /// <summary>Synchronisation automatique : le nom de son profil (null pour une synchronisation lancée à la main).</summary>
+    public string? AutoSyncProfile { get; set; }
 
     /// <summary>Lue dans le fichier avec « en cours » alors qu'aucune opération de cette fenêtre ne la fait : TwinPanel a été fermé ou s'est arrêté.</summary>
     [JsonIgnore] public bool Interrupted { get; set; }

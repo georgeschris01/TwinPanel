@@ -11,7 +11,7 @@ A free, modern and complete two-panel file manager. For Windows and for Linux. I
 - Built-in terminal on the PC and on SSH servers: tabs, side by side, saved commands, search
 - Built-in viewer (`F3`) and editor, printing
 - Editable zip, 7z, tar and tar.gz archives, AES-256 encrypted zip, also on a server
-- Search, duplicates, folder comparison, synchronization with profiles
+- Search, duplicates, folder comparison, synchronization with profiles, also automatic
 - Operations log (90 days) with search, and undo of moves, renames and creations (`Ctrl+Z`)
 - Multi-rename, also from media data; info and tags of audio, video and photo files
 - Full properties: Unix permissions, owner and group, NTFS permissions
@@ -346,6 +346,21 @@ On a server, sizes are compared first. Over SSH, the server calculates the hashe
 `Ctrl+Shift+S` opens synchronization. Choose the folders and the direction, click **Compare**, check the list, then start. Click an arrow to change the action of a line. Nothing is copied without this step.
 
 A **profile** keeps the folders, direction and options.
+
+### Automatic synchronization
+
+A profile can sync on its own, without opening the window. In `Ctrl+Shift+S`, choose the folders, direction and options, tick **Sync this profile automatically**, then click **Save…**. To stop it, untick the box and save again.
+
+How it works:
+
+- **When**: only while TwinPanel is open. A first pass runs shortly after startup. A PC folder is watched: a few seconds after a change (file added, changed, renamed), the sync starts. A server gives no notice of its changes: it is checked every N minutes (**Also check every … minutes**, 15 by default). This check is also a safety net for the PC.
+- **Server closed**: the sync waits. It starts as soon as you open its connection. No password is ever asked for you.
+- **Direction**: the profile's. Both ways, what changed on one side is copied to the other. Left to right, nothing is ever written on the left (and the other way round).
+- **Nothing is ever deleted.** A file deleted on one side is not deleted on the other, and it is not recreated either: it is reported. To delete it on the other side too, do it yourself. To get it back, run a manual sync.
+- **Changed on both sides**: TwinPanel does not choose. The file stays as it is on each side and is reported. Keep the right version, copy it to the other side, and the sync resumes for that file.
+- **Memory**: after each pass, TwinPanel remembers the state of both folders. That is how it knows which side changed, even if an older version was put back. On the very first pass it has no memory yet: it follows the manual sync rule (the newest wins, and a file with the same date but a different size is reported).
+
+The **Auto sync** indicator, at the top right, appears as soon as a profile is automatic. Click it to see each profile's state (up to date, running, waiting for a server, error), **Sync now** or **Pause**. An orange dot means something needs checking: click the profile for the list. The pause lasts until you resume or until TwinPanel is opened again. Every pass that copies something is written in the operations log (`Ctrl+J`), with any new problems.
 
 ## Servers
 

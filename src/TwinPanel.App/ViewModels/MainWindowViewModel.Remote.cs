@@ -57,6 +57,7 @@ public partial class MainWindowViewModel
         {
             RememberSessionProfiles();
             Avalonia.Threading.Dispatcher.UIThread.Post(UpdateConnectionButtons);
+            _autoSync?.OnSessionsChanged(); // un profil qui attendait ce serveur part tout de suite
         };
         RememberSessionProfiles();
         UpdateConnectionButtons();

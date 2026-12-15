@@ -31,6 +31,8 @@ public class SyncProfileTests
             CompareContent = true,
             IgnoreDate = true,
             Direction = SyncDirection.ToRight,
+            Auto = true,
+            IntervalMinutes = 5,
         };
 
         new SyncProfileStore(FileIn(dir)).Put(profile);

@@ -15,6 +15,7 @@ public static class ReleaseNotes
     /// <summary>Nouvelles fonctionnalités. windows : faux sous Linux (les lignes propres à Windows sont retirées).</summary>
     public static IReadOnlyList<string> Features(bool windows) =>
     [
+        L.T("Synchronisation automatique : un profil coché « Synchroniser automatiquement » se synchronise tout seul tant que TwinPanel est ouvert, sans rien supprimer ; un fichier modifié des deux côtés est laissé tel quel et signalé (indicateur « Synchro auto » en haut)."),
         L.T("Journal des opérations (Ctrl+J) : chaque copie, déplacement, renommage, suppression ou création, sur le PC et sur les serveurs, gardé 90 jours, avec recherche et « Aller à l'emplacement »."),
         L.T("Ctrl+Z annule la dernière opération qui peut l'être (déplacement, renommage, création), et le journal annule n'importe laquelle, après confirmation et sans rien écraser."),
         L.T("Suppression sur un serveur : la confirmation dit combien de fichiers et de dossiers seront effacés, et Entrée ne supprime plus (« Annuler » choisi d'avance)."),
