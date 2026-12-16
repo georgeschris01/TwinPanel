@@ -6,7 +6,6 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
-using Avalonia.Platform.Storage;
 using TwinPanel.Core;
 using TwinPanel.Core.Navigation;
 
@@ -64,50 +63,31 @@ public static class PathField
     /// <summary>Dossiers des serveurs pour la fenêtre de choix du bouton « … » : branché par la fenêtre principale.</summary>
     public static IRemoteFolderAccess? RemoteAccess { get; set; }
 
+    /// <summary>Favoris (nom, chemin) montrés à gauche de la fenêtre de choix : branché par la fenêtre principale.</summary>
+    public static Func<IReadOnlyList<(string Name, string Path)>>? Favorites { get; set; }
+
+    /// <summary>Dossier où s'ouvre la fenêtre de choix quand la case est vide (celui du panneau actif).</summary>
+    public static Func<string?>? DefaultFolder { get; set; }
+
     /// <summary>
-    /// Bouton « … » : un chemin de serveur ouvre la fenêtre de choix de TwinPanel (dossiers du serveur) ;
-    /// sinon la fenêtre de choix de dossier du système, ouverte sur le dossier déjà écrit (ou le plus proche qui existe).
+    /// Bouton « … » : la fenêtre de choix de TwinPanel, ouverte sur le dossier déjà écrit (sur le PC ou sur un serveur) ;
+    /// on y passe d'un disque à un favori ou à un serveur.
     /// </summary>
     public static async Task BrowseAsync(TextBox box, string title)
     {
-        if (TwinPanel.Core.Remote.PanelRemotePath.TryParse((box.Text ?? string.Empty).Trim().Trim('"'), out var remote)
-            && RemoteAccess is { } access && TopLevel.GetTopLevel(box) is Window owner)
-        {
-            if (await RemoteFolderPicker.PickAsync(owner, access, remote, title) is { } chosen) Put(box, chosen);
-            return;
-        }
-        if (TopLevel.GetTopLevel(box)?.StorageProvider is not { CanPickFolder: true } storage) return;
-        IStorageFolder? start = null;
-        if (ExistingFolder(box.Text) is { } folder)
-        {
-            try { start = await storage.TryGetFolderFromPathAsync(folder); }
-            catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException) { start = null; }
-        }
-        var picked = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title, AllowMultiple = false, SuggestedStartLocation = start });
-        if (picked.Count == 0 || picked[0].TryGetLocalPath() is not { Length: > 0 } path) return;
-        Put(box, path);
+        if (TopLevel.GetTopLevel(box) is not Window owner) return;
+        if (await FolderPicker.PickAsync(owner, RemoteAccess, box.Text, title) is { } chosen) Put(box, chosen);
     }
+
+    /// <summary>Choix d'un dossier du PC seulement (Options : dossiers de départ, de travail…).</summary>
+    public static Task<string?> PickLocalAsync(Window owner, string? start, string title) =>
+        FolderPicker.PickAsync(owner, null, start, title);
 
     private static void Put(TextBox box, string path)
     {
         box.Text = path;
         box.CaretIndex = path.Length;
         box.Focus();
-    }
-
-    /// <summary>Le dossier écrit, ou son parent le plus proche qui existe sur le PC ; null pour un serveur ou rien d'utilisable.</summary>
-    internal static string? ExistingFolder(string? text)
-    {
-        var path = Environment.ExpandEnvironmentVariables((text ?? string.Empty).Trim().Trim('"'));
-        if (path.Length == 0 || TwinPanel.Core.Remote.PanelRemotePath.TryParse(path, out _)) return null;
-        try
-        {
-            if (!Path.IsPathRooted(path)) return null;
-            for (var dir = path; !string.IsNullOrEmpty(dir); dir = Path.GetDirectoryName(dir))
-                if (Directory.Exists(dir)) return dir;
-        }
-        catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException) { }
-        return null;
     }
 
     private static async void OnKeyDown(object? sender, KeyEventArgs e)

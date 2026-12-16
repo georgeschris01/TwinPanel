@@ -54,11 +54,8 @@ public partial class OptionsWindow : Window, IOptionsHost
         return files.Count > 0 ? files[0].TryGetLocalPath() : null;
     }
 
-    public async Task<string?> PickFolderAsync(string title)
-    {
-        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title, AllowMultiple = false });
-        return folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
-    }
+    /// <summary>Fenêtre de choix de TwinPanel, sur le PC seulement (ces réglages ne prennent pas de chemin de serveur).</summary>
+    public Task<string?> PickFolderAsync(string title) => PathField.PickLocalAsync(this, null, title);
 
     public async Task<string?> SaveFileAsync(string title, string suggestedName)
     {

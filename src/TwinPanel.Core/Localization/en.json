@@ -1959,8 +1959,6 @@
  "Un dossier « {0} » existe déjà ici.": "A folder “{0}” already exists here.",
  "Dossier parent (Retour arrière)": "Parent folder (Backspace)",
  "Connexion…": "Connecting…",
- "Impossible de lire ce serveur.": "Cannot read this server.",
- "Dossier choisi : {0}": "Chosen folder: {0}",
  "Aucun sous-dossier ici.": "No subfolder here.",
  "{0} sous-dossier(s)": "{0} subfolder(s)",
  "Nom du nouveau dossier dans {0} :": "Name of the new folder in {0}:",
@@ -2253,5 +2251,17 @@
  "Tu parles une autre langue ? Options → Affichage → « Traduire TwinPanel » : un classeur à remplir, même en partie, et ta langue arrive dans une prochaine version.": "Do you speak another language? Options → View → “Translate TwinPanel”: a workbook to fill in, even partly, and your language comes in a future version.",
  "{0} (traduction : {1})": "{0} (translation: {1})",
  "Aidants : aucun pour l'instant. Envie d'aider à traduire TwinPanel ? Options → Affichage → Traduire TwinPanel.": "Helpers: none yet. Would you like to help translate TwinPanel? Options → View → Translate TwinPanel.",
- "Aidants : merci à {0}.": "Helpers: thanks to {0}."
+ "Aidants : merci à {0}.": "Helpers: thanks to {0}.",
+ "Accès refusé à ce dossier.": "Access to this folder is denied.",
+ "Ce dossier n'existe pas.": "This folder does not exist.",
+ "Ce nom n'est pas valable : pas de / \\ : * ? \" < > |, ni de point à la fin.": "This name is not valid: no / \\ : * ? \" < > |, and no dot at the end.",
+ "Chemin du dossier (Entrée pour y aller)": "Folder path (Enter to go there)",
+ "Choisir ce dossier": "Choose this folder",
+ "Documents": "Documents",
+ "Images": "Pictures",
+ "Impossible de lire ce dossier.": "This folder cannot be read.",
+ "Les serveurs ne peuvent pas être choisis ici.": "Servers cannot be chosen here.",
+ "Serveurs": "Servers",
+ "Téléchargements": "Downloads",
+ "Choix d'un dossier (bouton « … » des cases de chemin) : une seule fenêtre pour le PC et les serveurs, avec à gauche les favoris, les dossiers habituels, les disques et les connexions enregistrées, pour passer de l'un à l'autre sans rien taper.": "Choosing a folder (the “…” button of path boxes): a single window for the PC and servers, with favorites, usual folders, drives and saved connections on the left, to switch from one to another without typing anything."
 }

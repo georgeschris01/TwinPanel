@@ -51,6 +51,10 @@ public partial class MainWindowViewModel
         FilePanelViewModel.RemoteDiskSpace = GetRemoteDiskSpaceAsync;
         Views.PathField.RemoteFolders = ListRemoteFoldersAsync;
         Views.PathField.RemoteAccess = new RemoteFolderAccess(this);
+        Views.PathField.Favorites = () => [.. _settings.Favorites.Select(f => (f.Name, f.Path))];
+        // Panneau actif sur un serveur ou un dossier du PC (pas une archive, la corbeille ni « Ce PC »).
+        Views.PathField.DefaultFolder = () => ActivePanel.Current.CurrentPath is { Length: > 0 } path
+            && (PanelRemotePath.TryParse(path, out _) || Directory.Exists(path)) ? path : null;
         FolderTabViewModel.RemoteFlatLister = ListRemoteFlatAsync;
         ThumbnailLoader.RemoteReader = ReadRemoteThumbnailAsync;
         ThumbnailLoader.RemoteIdle = CloseThumbnailConnectionAsync;
@@ -180,6 +184,29 @@ public partial class MainWindowViewModel
         {
             var (session, path) = Open(panelPath);
             return session.UseAsync(fs => fs.CreateDirectoryAsync(path, ct), ct);
+        }
+
+        public IReadOnlyList<(Guid Id, string Label)> Servers()
+        {
+            if (owner._connections is not { } store) return [];
+            var list = store.Profiles
+                .OrderBy(p => p.Group.Length == 0 ? 1 : 0).ThenBy(p => p.Group, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)
+                .Select(p => (p.Id, p.DisplayButtonLabel)).ToList();
+            // Une connexion rapide non enregistrée mais ouverte apparaît aussi.
+            foreach (var s in owner._remote?.Sessions.Where(s => store.FindProfile(s.Profile.Id) is null) ?? [])
+                list.Add((s.Profile.Id, s.Profile.DisplayButtonLabel));
+            return list;
+        }
+
+        public async Task<string?> OpenServerAsync(Guid id, CancellationToken ct)
+        {
+            if (owner._remote is not { } remote) return null;
+            if (remote.FindByProfile(id) is { } open) return open.StartPath.ToString();
+            if (owner._connections?.FindProfile(id) is not { } profile || owner._prompts is not { } prompts)
+                throw new RemoteException(L.T("La connexion a été fermée."));
+            var session = await Task.Run(() => remote.ConnectAsync(profile, owner._connections, prompts, ct), ct);
+            return session?.StartPath.ToString();
         }
 
         private (RemoteSession Session, string Path) Open(string panelPath) =>
