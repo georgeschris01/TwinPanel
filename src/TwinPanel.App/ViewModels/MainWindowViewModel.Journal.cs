@@ -68,6 +68,10 @@ public partial class MainWindowViewModel
     [RelayCommand]
     private Task ShowJournal() => _dialogs.ShowJournalAsync(Journal, e => UndoJournalEntryAsync(e, confirm: true), GoToJournalEntryAsync);
 
+    /// <summary>≡ → Aide → Journal de fonctionnement… (erreurs, connexions, mises à jour ; mode dépannage ; signaler un bug).</summary>
+    [RelayCommand]
+    private Task ShowAppLog() => _dialogs.ShowAppLogAsync();
+
     /// <summary>Ctrl+Z : annule la dernière opération qui peut l'être (déplacement, renommage, création), après confirmation.</summary>
     [RelayCommand]
     private async Task UndoLast()

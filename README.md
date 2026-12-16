@@ -679,9 +679,21 @@ Seulement pour ce que vous lui demandez (vos connexions à des serveurs), pour c
 
 Cliquez sur le logo en haut à gauche (À propos), puis sur **Nouveautés de cette version** : corrections de bug et nouvelles fonctionnalités de la version installée.
 
+### Où voir ce qui s'est passé (journal de fonctionnement) ?
+
+≡ → Aide → **Journal de fonctionnement…** TwinPanel y note son démarrage et sa fermeture, les connexions aux serveurs (ouverte, refusée, coupée, reconnectée, fermée), les mises à jour, la synchronisation automatique, les opérations ratées, chaque message d'erreur affiché et les erreurs imprévues (celles de `crash.log`). Les erreurs sont en rouge.
+
+- **Choisir ce qu'on voit** : cochez les parties (Programme, Connexions, Mises à jour, Synchro automatique, Opérations), **Détail technique**, ou **Erreurs seulement** pour aller droit au problème. Une case de recherche et la période (aujourd'hui, 7, 30 ou 60 jours) complètent le tri. La liste suit les nouvelles lignes en direct.
+- **Détail des erreurs** : chaque erreur notée garde sa sorte, ses erreurs d'origine et l'endroit du programme où elle est née, ce qui aide beaucoup à la corriger.
+- **Mode dépannage** : cochez-le en bas de la fenêtre pour tout noter. Sont alors notés : le fil des actions (chaque commande lancée, avec sa touche, son menu ou son bouton, et la réponse donnée aux questions) ; le dialogue avec les serveurs (SSH / SFTP / SCP : chiffrement, identification, raison d'un refus ; FTP : commandes et réponses, sans aucun nom de fichier ; WebDAV : réponses et durées) ; chaque élément d'une opération (son extension, sa taille et sa durée, jamais son nom) ; chaque dossier lu ; les blocages de l'interface et la mémoire utilisée ; à l'activation, l'environnement et les réglages modifiés. Le message d'accueil d'un serveur n'est jamais noté. Il s'arrête tout seul à la fermeture de TwinPanel : refaites le geste qui pose problème pendant qu'il est actif.
+- **Rien de personnel** : aucun chemin, nom de fichier, nom de serveur, identifiant ni mot de passe n'y est écrit. Un serveur y figure sous un repère anonyme, toujours le même (« serveur SFTP #3fa2 »), et un dossier sous `<chemin>`.
+- **Où sont les fichiers** : un fichier par jour, dans le dossier `journaux` à côté des réglages (bouton **Ouvrir le dossier**). Ils sont gardés 60 jours, 50 Mo au plus ; les plus anciens partent d'eux-mêmes.
+
 ### Comment demander une fonction ou signaler un problème ?
 
 Ouvrez une « Issue » sur la page GitHub de TwinPanel. Décrivez ce que vous avez fait et ce que vous attendiez. Rien n'est envoyé automatiquement depuis le programme.
+
+Pour un bug, le plus simple : ≡ → Aide → **Journal de fonctionnement…**, puis **Signaler un bug…**. TwinPanel ouvre la page « New issue » de GitHub avec une fiche de bug déjà préparée, dans la langue de TwinPanel : les rubriques **Résumé**, **Étapes pour reproduire**, **Résultat obtenu**, **Résultat attendu** et **Fréquence** à compléter, puis un tableau de l'**environnement** (version, système, installation, canal des mises à jour, langue, .NET, mise à l'échelle, mémoire), les **réglages modifiés** et le **journal** (les lignes affichées, ou celles des 30 dernières minutes), repliés. La fiche est aussi copiée dans le presse-papiers. Complétez les rubriques, relisez la fiche (une Issue est visible par tous), puis cliquez sur **Create**. Un rapport très long ne tient pas dans l'adresse de la page : seules les dernières lignes y sont alors, et `Ctrl+V` colle le rapport complet. Il faut un compte GitHub (gratuit). Si le problème revient, activez d'abord le **mode dépannage**, refaites le geste, puis signalez : le rapport sera bien plus utile.
 
 ### Puis-je l'utiliser au travail ?
 

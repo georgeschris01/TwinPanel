@@ -630,7 +630,7 @@ public partial class MainWindow : Window
         _terminalGestures = [];
         foreach (var info in TwinPanel.App.Services.CommandCatalog.All)
         {
-            var command = TwinPanel.App.Services.CommandCatalog.Resolve(vm, info);
+            var command = TwinPanel.App.Services.CommandCatalog.Resolve(vm, info, L.F("touche {0}", TwinPanel.App.Services.CommandCatalog.GesturesFor(info, vm.Settings.Shortcuts)));
             if (command is null) continue;
             if (info.Id == "ShowHistory")
             {

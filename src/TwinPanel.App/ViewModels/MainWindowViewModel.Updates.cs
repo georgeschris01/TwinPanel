@@ -5,6 +5,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using CommunityToolkit.Mvvm.Input;
 using TwinPanel.App.Services;
 using TwinPanel.App.Views;
+using TwinPanel.Core.Diagnostics;
 using TwinPanel.Core.Settings;
 using TwinPanel.Core.Updates;
 
@@ -38,7 +39,11 @@ public partial class MainWindowViewModel
         if (settings.AutoCheck != true || failedBefore || !settings.IsDue(DateTime.UtcNow)) return;
         UpdateRelease? release;
         try { release = await FindUpdateAsync(settings); }
-        catch (Exception ex) when (IsUpdateError(ex)) { return; }
+        catch (Exception ex) when (IsUpdateError(ex))
+        {
+            AppLog.Exception(LogCategory.Update, L.T("Recherche au démarrage ratée"), ex);
+            return;
+        }
         if (release is not null && release.Version.ToString() != settings.Skipped) await OfferReleaseAsync(release);
     }
 
@@ -69,6 +74,7 @@ public partial class MainWindowViewModel
         }
         catch (Exception ex) when (IsUpdateError(ex))
         {
+            AppLog.Exception(LogCategory.Update, L.T("Recherche ratée"), ex);
             StatusMessage = string.Empty;
             await _dialogs.ShowErrorAsync(L.T("Mise à jour"), L.F("La recherche a échoué : {0}", ex.Message));
         }
@@ -79,6 +85,9 @@ public partial class MainWindowViewModel
         if (!AppVersion.TryParse(UpdateService.VersionText, out var current)) return null;
         using var feed = new UpdateFeed();
         var release = await feed.FindAsync(OperatingSystem.IsWindows(), settings.Channel, current, CancellationToken.None);
+        AppLog.Info(LogCategory.Update, release is null
+            ? L.F("Recherche d'une mise à jour (canal {0}) : TwinPanel {1} est à jour", settings.Channel, UpdateService.VersionText)
+            : L.F("Recherche d'une mise à jour (canal {0}) : version {1} trouvée{2}", settings.Channel, release.Version, release.Prerelease ? L.T(" (préversion)") : string.Empty));
         // Relu : les Options ont pu changer pendant la recherche.
         var saved = UpdateSettings.Load(AppPaths.DataDirectory);
         saved.LastCheckUtc = DateTime.UtcNow;
@@ -148,8 +157,14 @@ public partial class MainWindowViewModel
                     using var feed = new UpdateFeed();
                     file = await feed.GetFileAsync(release, OperatingSystem.IsWindows(), UpdateService.Kind, ct);
                     path = UpdateService.PrepareTarget(file);
+                    AppLog.Info(LogCategory.Update, L.F("Téléchargement de la version {0} ({1}, {2})", release.Version, file.Kind, TwinPanel.Core.FileEntry.FormatSize(file.Size)));
                     await feed.DownloadAsync(release, file, path, progress, ct);
-                })) return;
+                    AppLog.Info(LogCategory.Update, L.T("Téléchargement terminé, fichier vérifié"));
+                }))
+            {
+                AppLog.Info(LogCategory.Update, L.T("Téléchargement arrêté par l'utilisateur"));
+                return;
+            }
             if (UpdateBlocker() is { } later)
             {
                 await _dialogs.ShowErrorAsync(title, later);
@@ -157,6 +172,7 @@ public partial class MainWindowViewModel
             }
             var outcome = UpdateOutcome.Refused;
             await _dialogs.RunWithProgressAsync(title, L.T("Installation…"), async (_, _) => outcome = await UpdateService.InstallAsync(path!, file!), canCancel: false);
+            AppLog.Info(LogCategory.Update, L.F("Installation : {0}", outcome));
             if (outcome == UpdateOutcome.Refused)
                 StatusMessage = L.T("Mise à jour annulée : l'autorisation n'a pas été donnée.");
             else
@@ -164,6 +180,7 @@ public partial class MainWindowViewModel
         }
         catch (Exception ex) when (IsUpdateError(ex))
         {
+            AppLog.Exception(LogCategory.Update, L.T("Mise à jour ratée"), ex);
             await _dialogs.ShowErrorAsync(title, L.F("La mise à jour a échoué : {0}\n\nTu peux aussi l'installer depuis la page de téléchargement.", ex.Message));
         }
     }

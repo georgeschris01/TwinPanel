@@ -679,9 +679,21 @@ Only for what you ask it to do (your server connections), to look for a new vers
 
 Click the logo at the top left (About), then **What's new in this version**: bug fixes and new features of the installed version.
 
+### Where can I see what happened (activity log)?
+
+≡ → Help → **Activity log…** TwinPanel writes there its startup and closing, server connections (opened, refused, lost, reconnected, closed), updates, automatic sync, failed operations, every error message shown and unexpected errors (those of `crash.log`). Errors are in red.
+
+- **Choosing what you see**: tick the parts (Program, Connections, Updates, Automatic sync, Operations), **Technical detail**, or **Errors only** to go straight to the problem. A search box and the period (today, 7, 30 or 60 days) complete the sorting. The list follows new lines live.
+- **Error detail**: every error written keeps its kind, the errors that caused it and the place in the program where it started, which greatly helps to fix it.
+- **Troubleshooting mode**: tick it at the bottom of the window to write everything. It then writes: the trail of actions (every command run, with its key, menu or button, and the answer given to questions); the dialogue with servers (SSH / SFTP / SCP: encryption, authentication, reason for a refusal; FTP: commands and responses, without any file name; WebDAV: responses and durations); every item of an operation (its extension, size and duration, never its name); every folder read; interface freezes and memory used; when turned on, the environment and the changed settings. A server's welcome message is never written. It stops on its own when TwinPanel is closed: repeat the action that causes the problem while it is on.
+- **Nothing personal**: no path, file name, server name, user name or password is ever written in it. A server appears under an anonymous tag, always the same (“SFTP server #3fa2”), and a folder as `<chemin>`.
+- **Where the files are**: one file per day, in the `journaux` folder next to the settings (**Open the folder** button). They are kept for 60 days, 50 MB at most; the oldest go away on their own.
+
 ### How do I request a feature or report a problem?
 
 Open an “Issue” on the TwinPanel GitHub page. Describe what you did and what you expected. Nothing is sent automatically from the program.
+
+For a bug, the simplest way: ≡ → Help → **Activity log…**, then **Report a bug…**. TwinPanel opens GitHub's “New issue” page with a bug report already prepared, in TwinPanel's language: the **Summary**, **Steps to reproduce**, **Actual result**, **Expected result** and **Frequency** sections to fill in, then a table of the **environment** (version, system, installation, update channel, language, .NET, scaling, memory), the **changed settings** and the **log** (the lines shown, or those of the last 30 minutes), folded. The report is also copied to the clipboard. Fill in the sections, read the report over (an Issue can be seen by everyone), then click **Create**. A very long report does not fit in the page address: only the last lines are then in it, and `Ctrl+V` pastes the full report. You need a GitHub account (free). If the problem comes back, first turn on **troubleshooting mode**, repeat the action, then report it: the report will be much more useful.
 
 ### Can I use it at work?
 

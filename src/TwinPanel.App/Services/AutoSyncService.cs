@@ -6,6 +6,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using TwinPanel.Core;
 using TwinPanel.Core.Compare;
+using TwinPanel.Core.Diagnostics;
 using TwinPanel.Core.Remote;
 
 namespace TwinPanel.App.Services;
@@ -167,8 +168,10 @@ public sealed class AutoSyncService : IDisposable
         if (entry.IsRunning) { entry.Pending = true; return; }
 
         var profile = entry.Profile;
+        var logName = LogScrubber.Pseudonym(L.T("profil"), profile.Name);
         if (_fromStored(profile.Left) is not { } left || _fromStored(profile.Right) is not { } right)
         {
+            if (!entry.Waiting) AppLog.Info(LogCategory.AutoSync, L.F("{0} : en attente de l'ouverture d'un serveur", logName));
             entry.Waiting = true;
             entry.Status = L.T("En attente : ouvre la connexion du serveur, la synchronisation partira toute seule");
             StateChanged?.Invoke(this, EventArgs.Empty);
@@ -181,6 +184,7 @@ public sealed class AutoSyncService : IDisposable
         StateChanged?.Invoke(this, EventArgs.Empty);
         var ct = _cts.Token;
         var sessions = _sessions();
+        var started = DateTime.UtcNow;
         try
         {
             var result = await Task.Run(async () =>
@@ -197,11 +201,16 @@ public sealed class AutoSyncService : IDisposable
             entry.Status = result.Issues.Count > 0
                 ? L.F("À jour à {0} — {1} fichier(s) copié(s), {2} à voir", when, files, result.Issues.Count)
                 : L.F("À jour à {0} — {1} fichier(s) copié(s)", when, files);
+            var summary = L.F("{0} : passage en {1:0.0} s, {2} fichier(s) copié(s), {3} élément(s) laissé(s) de côté ({4} nouveau(x))",
+                logName, (DateTime.UtcNow - started).TotalSeconds, files, result.Issues.Count, result.NewIssues.Count);
+            if (result.Copied.Count > 0 || result.NewIssues.Count > 0) AppLog.Info(LogCategory.AutoSync, summary);
+            else AppLog.Detail(LogCategory.AutoSync, summary);
             if (result.Copied.Count > 0 || result.NewIssues.Count > 0) Synchronized?.Invoke(entry, left, right, result);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
+            AppLog.Exception(LogCategory.AutoSync, L.F("{0} : passage raté", logName), ex);
             entry.HasProblem = true;
             entry.Problems = [ex.Message];
             entry.Status = L.F("Erreur : {0}", ex.Message);

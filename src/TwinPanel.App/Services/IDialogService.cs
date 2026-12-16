@@ -17,6 +17,8 @@ public interface IDialogService
     /// <summary>Fenêtre du journal des opérations (Ctrl+J).</summary>
     Task ShowJournalAsync(TwinPanel.Core.Journal.OperationJournal journal, Func<TwinPanel.Core.Journal.JournalEntry, Task<bool>> undo,
         Func<TwinPanel.Core.Journal.JournalEntry, Task> goTo);
+    /// <summary>≡ → Aide → Journal de fonctionnement… : lignes, filtres, mode dépannage, « Signaler un bug… ».</summary>
+    Task ShowAppLogAsync();
     /// <summary>selectLength : nombre de caractères présélectionnés (ex. le nom sans l'extension).</summary>
     Task<string?> PromptAsync(string title, string message, string defaultValue = "", int? selectLength = null);
     /// <summary>Mot de passe d'une archive à ouvrir ; null si annulé.</summary>

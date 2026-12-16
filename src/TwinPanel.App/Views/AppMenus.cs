@@ -17,7 +17,7 @@ public static class AppMenus
     /// <summary>Ligne pour une commande du catalogue (null si la commande n'existe pas).</summary>
     public static MenuItem? Cmd(MainWindowViewModel vm, string id, string? label = null, object? parameter = null)
     {
-        if (CommandCatalog.Find(id) is not { } info || CommandCatalog.Resolve(vm, info) is not { } command) return null;
+        if (CommandCatalog.Find(id) is not { } info || CommandCatalog.Resolve(vm, info, L.T("menu")) is not { } command) return null;
         var item = new MenuItem { Header = label ?? info.Label, Command = command, CommandParameter = parameter ?? info.Parameter };
         if (Gesture(CommandCatalog.GesturesFor(info, vm.Settings.Shortcuts)) is { } g) item.InputGesture = g;
         return item;
@@ -198,7 +198,7 @@ public static class AppMenus
         items.Add(tools);
 
         var help = Sub(L.T("Aide"));
-        Add(help.Items, Cmd(vm, "ShowHelp", L.T("Guide d'utilisation…")), Cmd(vm, "ShowShortcutsHelp", L.T("Raccourcis clavier…")), Cmd(vm, "CheckForUpdates", L.T("Rechercher une mise à jour…")), Cmd(vm, "ShowAbout"));
+        Add(help.Items, Cmd(vm, "ShowHelp", L.T("Guide d'utilisation…")), Cmd(vm, "ShowShortcutsHelp", L.T("Raccourcis clavier…")), Cmd(vm, "CheckForUpdates", L.T("Rechercher une mise à jour…")), Cmd(vm, "ShowAppLog", L.T("Journal de fonctionnement…")), Cmd(vm, "ShowAbout"));
         items.Add(help);
     }
 

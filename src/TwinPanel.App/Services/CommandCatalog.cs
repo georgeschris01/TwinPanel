@@ -102,6 +102,7 @@ public static class CommandCatalog
         new("ShowHelp", L.T("Guide d'utilisation"), L.T("Aide"), "F1"),
         new("ShowShortcutsHelp", L.T("Liste des raccourcis clavier"), L.T("Aide"), ""),
         new("CheckForUpdates", L.T("Rechercher une mise à jour"), L.T("Aide"), ""),
+        new("ShowAppLog", L.T("Journal de fonctionnement (signaler un bug)"), L.T("Aide"), ""),
         new("ShowAbout", L.T("À propos de TwinPanel"), L.T("Aide"), ""),
     ];
 
@@ -124,8 +125,31 @@ public static class CommandCatalog
     public static CommandInfo? Find(string? id) => id is null ? null : All.FirstOrDefault(c => c.Id == id);
 
     /// <summary>La commande exécutable correspondante dans la fenêtre principale.</summary>
-    public static ICommand? Resolve(MainWindowViewModel vm, CommandInfo info) =>
-        vm.GetType().GetProperty(info.Command + "Command")?.GetValue(vm) as ICommand;
+    /// <param name="source">D'où vient la commande (touche, menu, barre de boutons) : noté en mode dépannage.</param>
+    public static ICommand? Resolve(MainWindowViewModel vm, CommandInfo info, string? source = null) =>
+        vm.GetType().GetProperty(info.Command + "Command")?.GetValue(vm) is ICommand command ? new LoggedCommand(command, info, source) : null;
+
+    /// <summary>
+    /// Journal de fonctionnement, mode dépannage : le fil des actions (« Commande : Copier (F5) »).
+    /// Seulement le nom de la commande et sa provenance, jamais ce sur quoi elle agit.
+    /// </summary>
+    private sealed class LoggedCommand(ICommand inner, CommandInfo info, string? source) : ICommand
+    {
+        public event EventHandler? CanExecuteChanged
+        {
+            add => inner.CanExecuteChanged += value;
+            remove => inner.CanExecuteChanged -= value;
+        }
+
+        public bool CanExecute(object? parameter) => inner.CanExecute(parameter);
+
+        public void Execute(object? parameter)
+        {
+            TwinPanel.Core.Diagnostics.AppLog.Detail(TwinPanel.Core.Diagnostics.LogCategory.Program,
+                source is { Length: > 0 } ? L.F("Commande : {0} [{1}] ({2})", info.Label, info.Id, source) : L.F("Commande : {0} [{1}]", info.Label, info.Id));
+            inner.Execute(parameter);
+        }
+    }
 
     /// <summary>Raccourcis en vigueur : ceux de l'utilisateur, sinon ceux par défaut.</summary>
     public static string GesturesFor(CommandInfo info, IReadOnlyDictionary<string, string> overrides) =>

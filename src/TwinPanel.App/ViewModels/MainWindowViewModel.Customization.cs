@@ -173,7 +173,7 @@ public partial class MainWindowViewModel
         if (refreshPanels)
             foreach (var tab in Left.Tabs.Concat(Right.Tabs))
             {
-                HangWatchdog.Step($"ApplyCustomization : réaffichage de {tab.Title}");
+                HangWatchdog.Step("ApplyCustomization : réaffichage d'un onglet"); // jamais le titre : c'est un nom de dossier
                 tab.Rebuild();
             }
         if (reloadOwners)
@@ -245,17 +245,19 @@ public partial class MainWindowViewModel
             case CustomCommandKind.Separator:
                 return;
             case CustomCommandKind.Command:
-                if (CommandCatalog.Find(command.Target) is { } info && CommandCatalog.Resolve(this, info) is { } cmd)
+                if (CommandCatalog.Find(command.Target) is { } info && CommandCatalog.Resolve(this, info, L.T("barre de boutons")) is { } cmd)
                 {
                     if (cmd.CanExecute(info.Parameter)) cmd.Execute(info.Parameter);
                 }
                 else await _dialogs.ShowErrorAsync(L.T("Commande"), L.F("Commande inconnue : {0}", command.Target));
                 return;
             case CustomCommandKind.Folder:
+                TwinPanel.Core.Diagnostics.AppLog.Detail(TwinPanel.Core.Diagnostics.LogCategory.Program, L.T("Barre de boutons : ouverture d'un dossier"));
                 var folder = Environment.ExpandEnvironmentVariables(CommandArguments.Expand(command.Target, CurrentContext())).Trim().Trim('"');
                 await ActivePanel.Current.NavigateAsync(folder);
                 return;
             default:
+                TwinPanel.Core.Diagnostics.AppLog.Detail(TwinPanel.Core.Diagnostics.LogCategory.Program, L.T("Barre de boutons : lancement d'un programme"));
                 try
                 {
                     Process.Start(CommandArguments.BuildStartInfo(command, CurrentContext()))?.Dispose();

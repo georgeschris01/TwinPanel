@@ -53,8 +53,14 @@ public sealed class DialogService(Window owner) : IDialogService
         Func<TwinPanel.Core.Journal.JournalEntry, Task> goTo) =>
         new Views.JournalWindow(journal, undo, goTo).ShowDialog(owner);
 
-    public async Task ShowErrorAsync(string title, string message) =>
+    public async Task ShowErrorAsync(string title, string message)
+    {
+        // Chaque message affiché comme une erreur est noté (sans chemin ni nom : le journal les retire).
+        TwinPanel.Core.Diagnostics.AppLog.Error(TwinPanel.Core.Diagnostics.LogCategory.Program, L.F("Message affiché : {0} — {1}", title, message));
         await ShowButtonsAsync(title, message, ("OK", true));
+    }
+
+    public Task ShowAppLogAsync() => new Views.AppLogWindow().ShowDialog(owner);
 
     public async Task<ConflictPolicy?> AskConflictAsync(IReadOnlyList<string> conflicts)
     {
@@ -802,11 +808,12 @@ public sealed class DialogService(Window owner) : IDialogService
     {
         var dialog = CreateWindow(title);
         object? result = null;
+        string answer = L.T("fermée sans réponse");
         var buttons = choices.Select((c, i) =>
         {
             var b = new Button { Content = c.Label, MinWidth = 80, IsDefault = i == 0, IsCancel = i == choices.Length - 1 };
             if (i == 0) b.Classes.Add("accent");
-            b.Click += (_, _) => { result = c.Value; dialog.Close(); };
+            b.Click += (_, _) => { result = c.Value; answer = c.Label; dialog.Close(); };
             return b;
         }).ToArray();
 
@@ -814,6 +821,8 @@ public sealed class DialogService(Window owner) : IDialogService
                                 Buttons(buttons));
         dialog.Opened += (_, _) => buttons[0].Focus();
         await dialog.ShowDialog(owner);
+        // Mode dépannage : la question (son titre seulement, le message contient des noms) et le bouton choisi.
+        TwinPanel.Core.Diagnostics.AppLog.Detail(TwinPanel.Core.Diagnostics.LogCategory.Program, L.F("Question [{0}] : {1}", title, answer));
         return result;
     }
 

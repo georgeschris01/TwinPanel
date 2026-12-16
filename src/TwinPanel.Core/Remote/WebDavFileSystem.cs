@@ -64,7 +64,7 @@ public sealed class WebDavFileSystem : RemoteFileSystemBase, IServerDiskSpace
         }
         else handler.UseProxy = false;
 
-        var http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        var http = new HttpClient(new TwinPanel.Core.Diagnostics.ProtocolTrace.WebDavHandler(handler, RemoteSession.LogNameOf(p))) { Timeout = Timeout.InfiniteTimeSpan };
         http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("TwinPanel", "1.0"));
         var origin = new Uri($"{(p.Protocol == RemoteProtocol.WebDavHttp ? "http" : "https")}://{FormatHost(p.Host)}:{p.Port}");
         var root = RemotePath.Normalize(p.WebDavRoot.Replace("{user}", c.UserName, StringComparison.OrdinalIgnoreCase));

@@ -127,6 +127,7 @@ public sealed class FtpFileSystem : RemoteFileSystemBase
             try { client.Encoding = Encoding.GetEncoding(enc); }
             catch (ArgumentException) { throw new RemoteException(L.F("Encodage inconnu : {0}", enc)); }
         }
+        TwinPanel.Core.Diagnostics.ProtocolTrace.Attach(client, RemoteSession.LogNameOf(p));
         client.ValidateCertificate += (_, e) => e.Accept = CertificateCheck.Validate(ctx, e.Certificate, e.PolicyErrors);
 
         try

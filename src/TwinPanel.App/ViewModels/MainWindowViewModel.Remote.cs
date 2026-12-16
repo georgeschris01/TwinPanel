@@ -31,6 +31,9 @@ public partial class MainWindowViewModel
         _connections = store;
         _remote = sessions;
         _prompts = prompts;
+        // Journal de fonctionnement : aucun nom de connexion, de serveur ni de compte n'y est écrit.
+        foreach (var p in store.Profiles) RemoteSession.ProtectNames(p);
+        store.Changed += (_, _) => { foreach (var p in store.Profiles) RemoteSession.ProtectNames(p); };
         _remoteEdits = new RemoteEdits(_dialogs, s => StatusMessage = s, RefreshAll) { AutoUpload = _settings.Behavior.AutoReUpload };
         _remoteEdits.AutoUploadChosen += (_, _) =>
         {

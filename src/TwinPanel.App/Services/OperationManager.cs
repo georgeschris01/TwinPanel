@@ -58,6 +58,7 @@ public sealed partial class OperationManager : ObservableObject
     public void Start(OperationJobViewModel job)
     {
         if (job.Journal is { } entry) Journal?.Begin(entry);
+        TwinPanel.Core.Diagnostics.AppLog.Detail(TwinPanel.Core.Diagnostics.LogCategory.Operation, L.F("Opération démarrée : {0}", LogKind(job)));
         job.AttentionNeeded += (_, message) => AttentionNeeded?.Invoke(this, message);
         job.PropertyChanged += OnJobChanged;
         Jobs.Add(job);
@@ -83,6 +84,11 @@ public sealed partial class OperationManager : ObservableObject
 
     [RelayCommand]
     private void ToggleAll() => ShowAll = !ShowAll;
+
+    /// <summary>Sorte d'opération pour le journal de fonctionnement, sans aucun nom (« Copie, 12 élément(s) »).</summary>
+    private static string LogKind(OperationJobViewModel job) => job.Journal is { } e
+        ? L.F("{0}, {1} élément(s)", TwinPanel.Core.Journal.JournalText.KindLabel(e.Kind), e.Items.Count)
+        : job.IsTransfer ? L.T("transfert") : L.T("opération");
 
     private void Launch(OperationJobViewModel job)
     {
@@ -110,6 +116,11 @@ public sealed partial class OperationManager : ObservableObject
                 JobState.Cancelled => TwinPanel.Core.Journal.JournalResult.Cancelled,
                 _ => TwinPanel.Core.Journal.JournalResult.Failed,
             }, job.Error);
+        // Journal de fonctionnement : la sorte d'opération seulement (jamais le titre, qui contient des noms de fichiers).
+        if (job.State is JobState.Done or JobState.Cancelled)
+            TwinPanel.Core.Diagnostics.AppLog.Detail(TwinPanel.Core.Diagnostics.LogCategory.Operation, L.F("Opération terminée : {0} ({1})", LogKind(job), job.State));
+        else
+            TwinPanel.Core.Diagnostics.AppLog.Error(TwinPanel.Core.Diagnostics.LogCategory.Operation, L.F("Opération ratée : {0} : {1}", LogKind(job), job.Error ?? string.Empty));
         JobFinished?.Invoke(this, job);
 
         // Une opération réussie disparaît après quelques secondes ; une erreur reste affichée.

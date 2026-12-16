@@ -102,6 +102,7 @@ public partial class OperationJobViewModel : ObservableObject
         try
         {
             await _work(progress, _cts.Token, _pause);
+            LogItem(null);
             Percent = 100;
             State = JobState.Done;
             Detail = L.F("Terminé en {0:mm\\:ss}", _clock.Elapsed);
@@ -115,6 +116,7 @@ public partial class OperationJobViewModel : ObservableObject
         {
             State = JobState.Failed;
             Error = ex.Message;
+            TwinPanel.Core.Diagnostics.AppLog.Exception(TwinPanel.Core.Diagnostics.LogCategory.Operation, IsTransfer ? L.T("Erreur pendant un transfert") : L.T("Erreur pendant une opération"), ex);
             Detail = L.T("Échec : ") + ex.Message;
             if (DiskSpace.IsFull(ex)) AttentionNeeded?.Invoke(this, ex.Message);
         }
@@ -135,8 +137,44 @@ public partial class OperationJobViewModel : ObservableObject
         if (State == JobState.Waiting) { Detail = L.T("Annulé"); State = JobState.Cancelled; }
     }
 
+    // Mode dépannage : chaque élément traité (sa sorte, jamais son nom), avec sa durée et sa taille.
+    private string? _logItem;
+    private int _logIndex;
+    private int _logTotal;
+    private long _logBytesAtStart;
+    private long _logBytesNow;
+    private TimeSpan _logStart;
+    private string? _logNotice;
+
+    private void LogItem(TransferProgress? p)
+    {
+        if (!TwinPanel.Core.Diagnostics.AppLog.DetailEnabled) return;
+        if (p?.Notice is { } notice)
+        {
+            if (notice != _logNotice) TwinPanel.Core.Diagnostics.AppLog.Detail(TwinPanel.Core.Diagnostics.LogCategory.Operation, L.F("Avancement : {0}", notice));
+            _logNotice = notice;
+            return;
+        }
+        if (p is not null && p.CurrentItem == _logItem) { _logBytesNow = p.BytesDone; return; }
+        if (_logItem is not null)
+        {
+            var ext = Path.GetExtension(_logItem);
+            TwinPanel.Core.Diagnostics.AppLog.Detail(TwinPanel.Core.Diagnostics.LogCategory.Operation, L.F("Élément {0}/{1} ({2}) : {3:0.0} s, {4}",
+                _logIndex, _logTotal, ext is { Length: > 0 and <= 10 } ? ext.ToLowerInvariant() : L.T("sans extension"),
+                (_clock.Elapsed - _logStart).TotalSeconds, FileEntry.FormatSize(Math.Max(0, _logBytesNow - _logBytesAtStart))));
+        }
+        _logItem = p?.CurrentItem;
+        if (p is null) return;
+        _logIndex = p.FilesDone + 1;
+        _logTotal = p.FilesTotal;
+        _logBytesAtStart = _logBytesNow = p.BytesDone;
+        _logStart = _clock.Elapsed;
+        _logNotice = null;
+    }
+
     private void OnProgress(TransferProgress p)
     {
+        LogItem(p);
         if (State == JobState.Paused) return; // la raison de la pause reste affichée
         Percent = Math.Round(p.Fraction * 100, 1);
         if (p.Notice is { } notice) { Detail = notice; return; }
