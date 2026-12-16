@@ -1256,7 +1256,7 @@ public partial class MainWindowViewModel : ObservableObject
     private Task ShowAbout()
     {
         return _dialogs.ShowAboutAsync($"TwinPanel {UpdateService.VersionText}",
-            L.T("Gestionnaire de fichiers à deux panneaux, gratuit.\nCréé par chrypox, avec l'aide de l'IA Claude Code."),
+            L.T("Gestionnaire de fichiers à deux panneaux, gratuit.\nCréé par chrypox, avec l'aide de l'IA Claude Code.") + "\n\n" + TwinPanel.Core.About.Helpers.AboutText(),
             [$".NET {Environment.Version} — {Environment.OSVersion.VersionString}", (AppPaths.IsPortable ? L.T("Version portable — ") : string.Empty) + L.F("Réglages : {0}", AppPaths.DataDirectory)],
             DownloadsTextAsync);
     }

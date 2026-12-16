@@ -289,6 +289,7 @@ public partial class OptionsViewModel : ObservableObject
         HangWatchdog.Step($"Options : {Fonts.Count} polices ; chargement des réglages");
         LoadFrom(settings);
         LoadUpdates();
+        TranslationLanguage = DefaultTranslationLanguage();
         if (connections is not null) SyncFolder = SyncState.Load(connections.Directory).Folder;
         RefreshVault();
         HangWatchdog.Step("Options : réglages chargés");
@@ -301,9 +302,6 @@ public partial class OptionsViewModel : ObservableObject
     [ObservableProperty] private string _message = string.Empty;
 
     // ---- Affichage
-    /// <summary>Les noms des langues restent écrits dans leur propre langue, pour qu'on retrouve toujours la sienne.</summary>
-    public static IReadOnlyList<Choice<string>> Languages { get; } =
-        [new(string.Empty, L.T("Automatique (langue du système)")), new(L.French, "Français"), new(L.English, "English")];
 
     public static IReadOnlyList<Choice<string>> Themes { get; } = [new("System", L.T("Comme le système")), new("Light", L.T("Clair")), new("Dark", L.T("Sombre"))];
     public static IReadOnlyList<Choice<double>> RowHeights { get; } = [new(22, L.T("Compacte")), new(28, L.T("Normale")), new(34, L.T("Aérée"))];
@@ -313,7 +311,7 @@ public partial class OptionsViewModel : ObservableObject
         ["dd/MM/yyyy HH:mm", "dd/MM/yyyy HH:mm:ss", "dd/MM/yy HH:mm", "yyyy-MM-dd HH:mm", "d MMM yyyy HH:mm", "dddd d MMMM yyyy"];
     public IReadOnlyList<string> Fonts { get; }
 
-    [ObservableProperty] private Choice<string> _language = Languages[0];
+    [ObservableProperty] private Choice<string> _language = BuildLanguages()[0];
     [ObservableProperty] private Choice<string> _theme = Themes[0];
     [ObservableProperty] private string _fontFamily = string.Empty;
     [ObservableProperty] private decimal? _fontSize = 14;

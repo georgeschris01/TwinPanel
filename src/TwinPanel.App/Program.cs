@@ -25,6 +25,8 @@ internal static class Program
         TaskScheduler.UnobservedTaskException += (_, e) => { CrashLog.Write(e.Exception, fatal: false); e.SetObserved(); };
         try
         {
+            // Traductions chargées pour essai par un traducteur (Options → Affichage → Traduire TwinPanel).
+            L.LocalDirectory = Path.Combine(TwinPanel.Core.Settings.AppPaths.DataDirectory, "traductions");
             L.Use(L.Resolve(TwinPanel.Core.Settings.SettingsStore.Default.Load().Language, System.Globalization.CultureInfo.CurrentUICulture));
             StartAppLog();
             BuildAvaloniaApp().AfterSetup(_ =>

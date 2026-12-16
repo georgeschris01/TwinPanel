@@ -45,7 +45,21 @@
           <StackPanel Margin="16,0" MaxWidth="640" HorizontalAlignment="Left">
             <TextBlock Classes="h" Text="{l:T 'Affichage'}" />
             <TextBlock Classes="label" Text="{l:T 'Langue'}" />
-            <ComboBox ItemsSource="{x:Static vm:OptionsViewModel.Languages}" SelectedItem="{Binding Language}" MinWidth="260" />
+            <ComboBox ItemsSource="{Binding Languages}" SelectedItem="{Binding Language}" MinWidth="260" />
+            <Expander Header="{l:T 'Traduire TwinPanel dans une autre langue'}" Margin="0,8,0,0" HorizontalAlignment="Stretch">
+              <StackPanel Spacing="8">
+                <TextBlock Classes="subtle" TextWrapping="Wrap"
+                           Text="{Binding TranslationHelp}" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <ComboBox ItemsSource="{Binding TranslationLanguages}" SelectedItem="{Binding TranslationLanguage}" MinWidth="260" />
+                  <Button Content="{l:T 'Créer le fichier de traduction…'}" Command="{Binding CreateTranslationFileCommand}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Content="{l:T 'Charger une traduction pour l\'essayer…'}" Command="{Binding LoadTranslationFileCommand}" />
+                  <Button Content="{l:T 'Retirer les traductions en essai'}" Command="{Binding RemoveLocalTranslationsCommand}" IsVisible="{Binding HasLocalTranslations}" />
+                </StackPanel>
+              </StackPanel>
+            </Expander>
             <TextBlock Classes="label" Text="{l:T 'Thème'}" />
             <ComboBox ItemsSource="{x:Static vm:OptionsViewModel.Themes}" SelectedItem="{Binding Theme}" MinWidth="260" />
             <Grid ColumnDefinitions="*,12,140">

@@ -23,6 +23,7 @@ public static class Tips
         L.T("Tape simplement les premières lettres d'un nom pour le trouver dans la liste."),
         L.T("Espace sur un dossier calcule sa taille. L'option « Taille des dossiers » les calcule toutes."),
         L.T("Ctrl+B : vue à plat, tous les fichiers des sous-dossiers dans une seule liste."),
+        L.T("Tu parles une autre langue ? Options → Affichage → « Traduire TwinPanel » : un classeur à remplir, même en partie, et ta langue arrive dans une prochaine version."),
         L.T("Un bug ? ≡ → Aide → Journal de fonctionnement, puis « Signaler un bug… » : le rapport est prêt à coller sur GitHub."),
         L.T("Ctrl+Maj+S, puis « Synchroniser automatiquement ce profil » : deux dossiers qui restent à jour tout seuls."),
         L.T("Une fausse manœuvre ? Ctrl+J ouvre le journal des opérations ; Ctrl+Z annule le dernier déplacement ou renommage."),

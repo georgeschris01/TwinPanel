@@ -44,7 +44,7 @@ public partial class HelpWindow : Window
 
     private static IReadOnlyList<GuideChapter> Load()
     {
-        var name = L.Language == L.English ? "README.en.md" : "README.md";
+        var name = L.Language == L.French ? "README.md" : "README.en.md"; // autres langues : le guide anglais (choix E1)
         using var stream = AssetLoader.Open(new Uri($"avares://TwinPanel/Assets/{name}"));
         using var reader = new StreamReader(stream, System.Text.Encoding.UTF8);
         return GuideDocument.Parse(reader.ReadToEnd());

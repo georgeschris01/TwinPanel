@@ -2,7 +2,7 @@
 
 **Français** · [English](README.en.md)
 
-Gestionnaire de fichiers à deux panneaux, gratuit, moderne et complet. Pour Windows et pour Linux. Interface en français et en anglais.
+Gestionnaire de fichiers à deux panneaux, gratuit, moderne et complet. Pour Windows et pour Linux. Interface en français et en anglais, ouverte à d'autres langues traduites par les utilisateurs.
 
 - Deux panneaux, onglets verrouillables et renommables, jeux d'onglets, vue rapide, arborescence, miniatures, vue à plat
 - Copie et déplacement avec file de transferts, plusieurs transferts en même temps, reprise après coupure, contrôle de la place libre
@@ -60,6 +60,12 @@ Je tiens à être 100 % honnête avec tout le monde : **je n'y connais absolumen
 Le programme est partagé ici tel quel, de bon cœur, dans le seul but d'être utile. Il est entièrement gratuit, mais comme vous pourrez le lire dans la section Licence ci-dessous, il reste protégé pour garantir qu'il ne soit jamais commercialisé ou dénaturé.
 
 Bienvenue à tous les futurs utilisateurs de TwinPanel !
+
+## Aidants
+
+Merci aux personnes qui aident TwinPanel. Chaque traduction ajoutée au programme fait figurer d'office son auteur ici et dans la fenêtre « À propos », sous le nom ou le pseudo de son choix (sinon son nom GitHub).
+
+Personne pour l'instant : envie d'être le premier ? Voir « Comment traduire TwinPanel dans ma langue ? » dans les questions fréquentes.
 
 ## Guide
 
@@ -580,7 +586,16 @@ La version portable de TwinPanel pour Windows se lance sans installation, par ex
 
 ### Comment changer la langue ?
 
-Options → Affichage → Langue. TwinPanel propose de redémarrer. Au premier lancement, il suit la langue du système.
+Options → Affichage → Langue. TwinPanel propose de redémarrer. Au premier lancement, il suit la langue du système s'il la connaît, sinon il s'affiche en anglais. Chaque langue est écrite dans sa propre langue (« Nederlands », « Deutsch »), et une traduction incomplète montre sa part traduite (« Nederlands — 87 % ») : ses textes manquants s'affichent en anglais. Le guide d'utilisation (F1) existe en français et en anglais ; pour les autres langues, il s'affiche en anglais.
+
+### Comment traduire TwinPanel dans ma langue ?
+
+Toute aide est la bienvenue, même pour une partie seulement des textes.
+
+1. Options → Affichage → **Traduire TwinPanel dans une autre langue** : choisissez la langue, puis **Créer le fichier de traduction…** TwinPanel crée un classeur Excel (`.xlsx`), qui s'ouvre aussi dans LibreOffice ou Google Sheets. Si la langue est déjà commencée, ce qui est fait y est repris.
+2. Remplissez la colonne **Traduction** (sur fond jaune). Les colonnes Français et English servent de modèle : traduisez depuis celle que vous comprenez le mieux. Gardez tels quels les repères entre accolades (`{0}`, `{1:0.0}`…) : TwinPanel y met un nom ou un nombre. Ne changez ni la première ligne ni les deux premières colonnes.
+3. **Charger une traduction pour l'essayer…**, puis OK et redémarrez TwinPanel : vous voyez votre traduction en vrai, sur votre PC seulement. Un texte dont les repères ne correspondent pas au français est écarté (TwinPanel dit combien) et s'affiche en anglais. **Retirer les traductions en essai** revient aux langues livrées.
+4. Envoyez le fichier en pièce jointe d'une « Issue » sur la page GitHub de TwinPanel. Il est ajouté dans une prochaine version, et vous figurez d'office parmi les **aidants** (fenêtre « À propos » et page GitHub), sous le nom ou le pseudo de votre choix : indiquez-le dans l'Issue (sinon, votre nom GitHub). Comme le veut la licence, seul l'auteur publie TwinPanel : une version traduite ne se diffuse pas à part.
 
 ### Je ne retrouve pas une fonction.
 

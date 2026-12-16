@@ -346,7 +346,7 @@ public sealed class DialogService(Window owner) : IDialogService
         string text;
         try
         {
-            using var s = Avalonia.Platform.AssetLoader.Open(new Uri(L.Language == L.English ? "avares://TwinPanel/Assets/LICENSE.en.txt" : "avares://TwinPanel/Assets/LICENSE.txt"));
+            using var s = Avalonia.Platform.AssetLoader.Open(new Uri(L.Language == L.French ? "avares://TwinPanel/Assets/LICENSE.txt" : "avares://TwinPanel/Assets/LICENSE.en.txt"));
             using var reader = new StreamReader(s, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
             text = await reader.ReadToEndAsync();
         }

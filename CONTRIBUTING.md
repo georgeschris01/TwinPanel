@@ -15,9 +15,15 @@ Ouvrez une Issue en indiquant :
 - la version de TwinPanel (**À propos**) et celle du système (Windows, ou votre distribution Linux) ;
 - ce que vous avez fait, ce que vous attendiez, ce qui s'est passé.
 
+Le plus simple : dans TwinPanel, ≡ → Aide → **Journal de fonctionnement…** → **Signaler un bug…** prépare cette fiche, avec un journal sans chemin, nom de fichier, nom de serveur ni mot de passe. Relisez-la avant de l'envoyer.
+
 **N'écrivez jamais dans une Issue** de mot de passe, de phrase secrète, de clé privée, d'adresse de serveur ni de journal non relu : les Issues sont publiques.
 
 Pour une faille de sécurité, n'ouvrez pas d'Issue : écrivez à admin@chrypox.be.
+
+## Proposer une traduction
+
+Options → Affichage → **Traduire TwinPanel dans une autre langue** crée un classeur Excel à remplir et permet d'essayer sa traduction. Envoyez ensuite le fichier en pièce jointe d'une Issue : il est ajouté par l'auteur dans une prochaine version (pas de version traduite diffusée à part), et vous figurez d'office parmi les **aidants**, sous le nom ou le pseudo de votre choix (sinon votre nom GitHub). Une traduction partielle est utile aussi.
 
 ## Proposer une correction
 
@@ -54,9 +60,15 @@ Open an Issue and state:
 - the TwinPanel version (**About**) and the system version (Windows, or your Linux distribution);
 - what you did, what you expected, what happened.
 
+The simplest way: in TwinPanel, ≡ → Help → **Activity log…** → **Report a bug…** prepares this report, with a log that contains no path, file name, server name or password. Read it over before sending it.
+
 **Never write in an Issue** a password, a passphrase, a private key, a server address or a log you have not reread: Issues are public.
 
 For a security flaw, do not open an Issue: write to admin@chrypox.be.
+
+## Proposing a translation
+
+Options → View → **Translate TwinPanel into another language** creates an Excel workbook to fill in and lets you try your translation. Then send the file as an attachment to an Issue: the author adds it in a coming version (no translated version is distributed separately), and you are credited by default among the **helpers**, under the name or nickname of your choice (otherwise your GitHub name). A partial translation is useful too.
 
 ## Proposing a fix
 

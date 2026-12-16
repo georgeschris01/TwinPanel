@@ -2,7 +2,7 @@
 
 [Français](README.md) · **English**
 
-A free, modern and complete two-panel file manager. For Windows and for Linux. Interface in English and French.
+A free, modern and complete two-panel file manager. For Windows and for Linux. Interface in English and French, open to other languages translated by users.
 
 - Two panels, lockable and renamable tabs, tab sets, quick view, folder tree, thumbnails, flat view
 - Copy and move with a transfer queue, several transfers at once, resume after a cut, free space check
@@ -60,6 +60,12 @@ I want to be 100% honest with everyone: **I know absolutely nothing about progra
 The program is shared here as it is, wholeheartedly, with the sole aim of being useful. It is entirely free, but as you can read in the License section below, it remains protected to ensure it is never commercialized or distorted.
 
 Welcome to all future TwinPanel users!
+
+## Helpers
+
+Thanks to the people who help TwinPanel. Every translation added to the program credits its author here and in the “About” window by default, under the name or nickname of their choice (otherwise their GitHub name).
+
+Nobody yet: would you like to be the first? See “How do I translate TwinPanel into my language?” in the frequently asked questions.
 
 ## Guide
 
@@ -580,7 +586,16 @@ TwinPanel's portable version for Windows runs without installation, for example 
 
 ### How do I change the language?
 
-Options → View → Language. TwinPanel offers to restart. At the first launch, it follows the system language.
+Options → View → Language. TwinPanel offers to restart. At the first launch, it follows the system language if it knows it, otherwise it is shown in English. Each language is written in that language itself (“Nederlands”, “Deutsch”), and an incomplete translation shows how much is translated (“Nederlands — 87 %”): its missing texts are shown in English. The user guide (F1) exists in French and English; for the other languages, it is shown in English.
+
+### How do I translate TwinPanel into my language?
+
+All help is welcome, even for only part of the texts.
+
+1. Options → View → **Translate TwinPanel into another language**: choose the language, then **Create the translation file…** TwinPanel creates an Excel workbook (`.xlsx`), which also opens in LibreOffice or Google Sheets. If the language has already been started, what is done is included.
+2. Fill in the **Translation** column (yellow background). The French and English columns are your model: translate from the one you understand best. Keep the markers between braces as they are (`{0}`, `{1:0.0}`…): TwinPanel puts a name or a number there. Do not change the first row or the first two columns.
+3. **Load a translation to try it…**, then OK and restart TwinPanel: you see your translation for real, on your PC only. A text whose markers do not match the French is left out (TwinPanel says how many) and is shown in English. **Remove the translations on trial** goes back to the shipped languages.
+4. Send the file as an attachment to an “Issue” on the TwinPanel GitHub page. It is added in a coming version, and you are credited by default among the **helpers** (“About” window and GitHub page), under the name or nickname of your choice: say it in the Issue (otherwise, your GitHub name). As the license requires, only the author publishes TwinPanel: a translated version is not distributed separately.
 
 ### I cannot find a feature.
 
