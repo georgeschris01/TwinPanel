@@ -1,5 +1,5 @@
 // TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-// Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
+// Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using TwinPanel.Core.Navigation;
@@ -93,6 +93,8 @@ public sealed class SavedTerminalTab
     public TerminalShell Shell { get; set; }
     /// <summary>Dossier de départ sur ce PC (terminal du PC).</summary>
     public string Directory { get; set; } = string.Empty;
+    /// <summary>Dernier dossier connu sur ce PC : on y revient s'il existe encore.</summary>
+    public string CurrentDirectory { get; set; } = string.Empty;
     /// <summary>Connexion du gestionnaire (terminal sur un serveur) ; null : terminal du PC.</summary>
     public Guid? ServerId { get; set; }
     /// <summary>Dossier de départ sur le serveur (null : dossier personnel).</summary>
@@ -101,6 +103,10 @@ public sealed class SavedTerminalTab
     public bool Right { get; set; }
     /// <summary>Onglet affiché de son côté.</summary>
     public bool Shown { get; set; }
+    /// <summary>Nom donné par l'utilisateur ; vide : nom automatique.</summary>
+    public string CustomName { get; set; } = string.Empty;
+    /// <summary>Épinglé : au début de son côté, et protégé de la fermeture.</summary>
+    public bool Pinned { get; set; }
 }
 
 /// <summary>Les terminaux de la dernière fois, et l'état du panneau du bas.</summary>
@@ -127,6 +133,18 @@ public enum SizeDisplay { Auto, Bytes, Kilobytes }
 /// <summary>Onglets trop nombreux pour la largeur : une ligne qu'on fait défiler (flèches ‹ ›) ou plusieurs lignes.</summary>
 public enum TabRowMode { Arrows, Wrap }
 
+/// <summary>Ce que fait un glisser-déposer de fichiers sans touche : demander (petit menu), copier ou déplacer.</summary>
+public enum DropAction { Ask, Copy, Move }
+
+public static class DropActions
+{
+    /// <summary>
+    /// Vrai = déplacer, faux = copier, null = demander. Maj déplace et Ctrl copie toujours, quel que soit le réglage.
+    /// </summary>
+    public static bool? Resolve(DropAction setting, bool shift, bool control) =>
+        shift ? true : control ? false : setting switch { DropAction.Copy => false, DropAction.Move => true, _ => null };
+}
+
 public sealed class AppearanceSettings
 {
     /// <summary>Police de l'interface (vide : Inter, celle de TwinPanel).</summary>
@@ -134,6 +152,12 @@ public sealed class AppearanceSettings
     public double FontSize { get; set; } = 14;
     /// <summary>Hauteur des lignes des panneaux (22 compact, 28 normal, 34 aéré).</summary>
     public double RowHeight { get; set; } = 28;
+    /// <summary>Taille de toute l'interface, en pour cent (60 à 200), en plus de la mise à l'échelle du système.</summary>
+    public int UiScale { get; set; } = 100;
+    /// <summary>Côté des icônes des fichiers dans les panneaux et la recherche, en points (16, 20, 24 ou 32).</summary>
+    public double FileIconSize { get; set; } = 16;
+    /// <summary>Fichiers et dossiers cachés (ou système) affichés estompés : icône et nom à moitié transparents.</summary>
+    public bool DimHiddenFiles { get; set; } = true;
     public bool ShowExtensionColumn { get; set; } = true;
     public bool ShowSizeColumn { get; set; } = true;
     public bool ShowDateColumn { get; set; } = true;
@@ -154,6 +178,8 @@ public sealed class AppearanceSettings
     public bool UseShellIcons { get; set; }
     /// <summary>Ordre des colonnes choisi en glissant les titres (clés : Name, Extension, Size, Date, Mode…) ; vide : ordre par défaut.</summary>
     public List<string> ColumnOrder { get; set; } = [];
+    /// <summary>Ordre des lecteurs réseau et des connexions dans la barre des lecteurs (racines et identifiants) ; vide : ordre d'origine.</summary>
+    public List<string> DriveBarOrder { get; set; } = [];
     /// <summary>Ctrl + molette : points ajoutés (ou retirés) au texte des panneaux, en plus de la taille de police.</summary>
     public int PanelZoom { get; set; }
     /// <summary>Côté des miniatures, en points (Ctrl + molette dans la vue Miniatures).</summary>
@@ -212,6 +238,12 @@ public sealed class BehaviorSettings
     public int TransferRetries { get; set; } = 3;
     /// <summary>Cliquer sur le nom du fichier déjà sous le curseur ouvre le renommage.</summary>
     public bool ClickToRename { get; set; } = true;
+    /// <summary>Glisser-déposer de fichiers sans touche : demander, copier ou déplacer.</summary>
+    public DropAction DropAction { get; set; } = DropAction.Ask;
+    /// <summary>Fichiers lâchés sur un onglet : cet onglet s'ouvre (il montre les éléments arrivés).</summary>
+    public bool OpenTabOnDrop { get; set; } = true;
+    /// <summary>Fichiers glissés au-dessus d'un onglet : il s'ouvre après un court instant, sans lâcher.</summary>
+    public bool OpenTabOnHover { get; set; } = true;
     /// <summary>Relecture du dossier de serveur affiché (0 : jamais).</summary>
     public int RemoteRefreshSeconds { get; set; } = 15;
     /// <summary>Copies, déplacements, envois et extractions qui tournent en même temps ; les suivants attendent.</summary>
@@ -299,6 +331,8 @@ public sealed class TerminalSettings
     /// <summary>Part de la largeur donnée au côté gauche, en côte à côte.</summary>
     public double IntegratedSplitRatio { get; set; } = 0.5;
     public bool CommandsPanelOpen { get; set; }
+    /// <summary>Largeur choisie du panneau des commandes.</summary>
+    public double CommandsPanelWidth { get; set; } = TwinPanel.Core.Terminal.TerminalCommandsWidth.Default;
     /// <summary>En clair dans les réglages, comme les boutons personnels : jamais de mot de passe ici.</summary>
     public List<SavedTerminalCommand> SavedCommands { get; set; } = [];
 }
@@ -306,8 +340,13 @@ public sealed class TerminalSettings
 /// <summary>Commande enregistrée du terminal.</summary>
 public sealed class SavedTerminalCommand
 {
+    /// <summary>Sert de nom au texte d'une commande secrète dans le coffre.</summary>
+    public Guid Id { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = string.Empty;
+    /// <summary>Vide pour une commande secrète : son texte est dans le coffre.</summary>
     public string Command { get; set; } = string.Empty;
+    /// <summary>Texte rangé dans le coffre chiffré et caché à l'écran (un mot de passe, par exemple).</summary>
+    public bool Secret { get; set; }
     /// <summary>Confirmation avant de lancer (rm, reboot…).</summary>
     public bool AskFirst { get; set; }
     /// <summary>Réservée à ce serveur ; nulle : proposée partout.</summary>
@@ -324,8 +363,8 @@ public sealed class SettingsStore(string filePath)
         Converters = { new JsonStringEnumConverter() },
     };
 
-    public static SettingsStore Default { get; } = new(System.IO.Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TwinPanel", "settings.json"));
+    /// <summary>settings.json dans le dossier des réglages (%APPDATA%\TwinPanel, ou Data\ en version portable).</summary>
+    public static SettingsStore Default { get; } = new(System.IO.Path.Combine(AppPaths.DataDirectory, "settings.json"));
 
     public string FilePath { get; } = filePath;
 
@@ -471,4 +510,19 @@ public static class SavedRemoteTab
         if (remotePath.Length == 0 || remotePath[0] != '/') remotePath = "/" + remotePath;
         return true;
     }
+}
+
+/// <summary>Choix permis pour la taille de l'interface et celle des icônes des fichiers.</summary>
+public static class UiSizes
+{
+    public static readonly int[] Scales = [60, 65, 75, 85, 100, 115, 125, 150, 175, 200];
+    public static readonly double[] IconSizes = [16, 20, 24, 32];
+
+    /// <summary>Valeur enregistrée ramenée au choix permis le plus proche (fichier modifié à la main, ancienne version).</summary>
+    public static int Scale(int percent) => Scales.MinBy(s => Math.Abs(s - percent));
+    public static double IconSize(double size) => IconSizes.MinBy(s => Math.Abs(s - size));
+
+    /// <summary>Hauteur des lignes des panneaux : celle choisie, agrandie pour que le texte et l'icône y tiennent.</summary>
+    public static double RowHeight(double chosen, double textSize, double iconSize) =>
+        Math.Clamp(Math.Max(chosen, Math.Max(Math.Ceiling(textSize * 1.75), iconSize + 8)), 18, 72);
 }

@@ -1,5 +1,5 @@
 // TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-// Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
+// Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -19,6 +19,10 @@ public sealed record SyncProfile
     public bool CompareContent { get; init; }
     public bool IgnoreDate { get; init; }
     public SyncDirection Direction { get; init; } = SyncDirection.Both;
+    /// <summary>Synchronisation automatique, tant que TwinPanel est ouvert (voir <see cref="AutoSyncPlanner"/>).</summary>
+    public bool Auto { get; init; }
+    /// <summary>Vérification complète toutes les N minutes (seule façon de voir les changements d'un serveur).</summary>
+    public int IntervalMinutes { get; init; } = 15;
 
     public override string ToString() => Name;
 }
@@ -31,6 +35,9 @@ public sealed class SyncProfileStore(string filePath)
     private readonly List<SyncProfile> _items = [];
 
     public IReadOnlyList<SyncProfile> Items => _items;
+
+    /// <summary>Un profil a été ajouté, remplacé ou supprimé (la synchronisation automatique relit la liste).</summary>
+    public event EventHandler? Changed;
 
     public SyncProfile? Find(string name) => _items.Find(p => IsSameName(p.Name, name));
 
@@ -54,12 +61,14 @@ public sealed class SyncProfileStore(string filePath)
         _items.Add(profile);
         Sort();
         Save();
+        Changed?.Invoke(this, EventArgs.Empty);
     }
 
     public void Remove(string name)
     {
         _items.RemoveAll(p => IsSameName(p.Name, name));
         Save();
+        Changed?.Invoke(this, EventArgs.Empty);
     }
 
     private void Sort() => _items.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase));

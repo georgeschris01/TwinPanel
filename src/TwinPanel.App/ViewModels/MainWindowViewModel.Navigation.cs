@@ -1,5 +1,5 @@
 // TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-// Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
+// Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
 using System.Runtime.CompilerServices;
 using CommunityToolkit.Mvvm.Input;
 using TwinPanel.Core;
@@ -206,6 +206,7 @@ public partial class MainWindowViewModel
         await Left.ReplaceTabsAsync(left, leftActive, set.Left.SortColumn, set.Left.SortDescending);
         await Right.ReplaceTabsAsync(right, rightActive, set.Right.SortColumn, set.Right.SortDescending);
         _unopenedTabs.Clear(); // ils appartenaient à la disposition remplacée
+        _waitingTabs.Clear();
         return leftSkipped + rightSkipped;
     }
 
@@ -272,7 +273,7 @@ public partial class MainWindowViewModel
     private static async Task<string?> ResolveTabPathAsync(string stored, Dictionary<Guid, RemoteSession> sessions)
     {
         if (!SavedRemoteTab.TryDecode(stored, out var id, out var path))
-            return Directory.Exists(stored) || (TwinPanel.Core.Archives.ArchivePath.TrySplit(stored, out var archive, out _) && File.Exists(archive)) ? stored : null;
+            return (TwinPanel.Core.Trash.RecycleBin.IsPanelPath(stored) && TwinPanel.Core.Trash.RecycleBin.IsSupported) || Directory.Exists(stored) || (TwinPanel.Core.Archives.ArchivePath.TrySplit(stored, out var archive, out _) && File.Exists(archive)) ? stored : null;
         if (!sessions.TryGetValue(id, out var session)) return null;
         try
         {

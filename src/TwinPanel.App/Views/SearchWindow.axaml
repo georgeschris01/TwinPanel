@@ -1,5 +1,5 @@
 <!-- TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-     Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE. -->
+     Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE. -->
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:l="using:TwinPanel.App.Views"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -20,16 +20,19 @@
     <Grid DockPanel.Dock="Top" ColumnDefinitions="*,16,*" RowDefinitions="Auto,Auto,Auto,Auto">
       <StackPanel Grid.ColumnSpan="3" Spacing="4">
         <TextBlock Classes="subtle" Text="{l:T 'Rechercher dans (plusieurs dossiers séparés par « ; », serveurs ouverts compris : sftp://…)'}" />
-        <Grid ColumnDefinitions="*,8,Auto">
+        <Grid ColumnDefinitions="*,6,Auto,8,Auto">
           <TextBox x:Name="RootBox" Text="{Binding Root}" />
-          <Button Grid.Column="2" Content="{l:T 'Tous les disques'}" Command="{Binding AllDrivesCommand}"
+          <Button x:Name="RootBrowse" Grid.Column="2" Content="…" Padding="10,4" VerticalAlignment="Stretch"
+                  ToolTip.Tip="{l:T 'Choisir un dossier… (Tab dans la case : compléter le nom)'}" />
+          <Button Grid.Column="4" Content="{l:T 'Tous les disques'}" Command="{Binding AllDrivesCommand}"
                   ToolTip.Tip="{l:T 'Remplit le champ avec tous les disques du PC (C:\\;D:\\;…)'}" />
         </Grid>
       </StackPanel>
 
       <StackPanel Grid.Row="1" Spacing="4" Margin="0,12,0,0">
-        <TextBlock Classes="subtle" Text="{l:T 'Nom (masque : *.jpg;*.png  ou  *.* | *.tmp)'}" />
-        <TextBox x:Name="MaskBox" Text="{Binding NameMask}" />
+        <TextBlock Classes="subtle" Text="{l:T 'Nom (un mot, ou masque : *.jpg;*.png  ou  *.* | *.tmp)'}" />
+        <TextBox x:Name="MaskBox" Text="{Binding NameMask}"
+                 ToolTip.Tip="{l:T 'Un mot sans * ni ? cherche les noms qui le contiennent : destin = *destin*'}" />
         <CheckBox Content="{l:T 'Chercher aussi dans les sous-dossiers'}" IsChecked="{Binding Recursive}" />
       </StackPanel>
       <StackPanel Grid.Row="1" Grid.Column="2" Spacing="4" Margin="0,12,0,0">
@@ -39,6 +42,8 @@
           <CheckBox Content="{l:T 'Respecter la casse'}" IsChecked="{Binding MatchCase}" />
           <CheckBox Content="{l:T 'Expression régulière'}" IsChecked="{Binding TextIsRegex}" />
         </StackPanel>
+        <CheckBox Content="{l:T 'Lire le texte des documents (PDF, epub, Word, Excel, PowerPoint, OpenDocument)'}" IsChecked="{Binding SearchDocuments}"
+                  ToolTip.Tip="{l:T 'Ces fichiers sont compressés : sans cette case, leur texte est invisible et la recherche tombe sur des morceaux sans rapport.'}" />
       </StackPanel>
 
       <Grid Grid.Row="2" ColumnDefinitions="*,8,*" Margin="0,12,0,0">
@@ -75,18 +80,36 @@
             BorderThickness="1" CornerRadius="8" ClipToBounds="True">
       <DataGrid x:Name="ResultsGrid" ItemsSource="{Binding Results}" SelectedItem="{Binding SelectedResult, Mode=TwoWay}"
                 IsReadOnly="True" GridLinesVisibility="None" HeadersVisibility="Column" CanUserSortColumns="True"
-                RowHeight="26" Background="Transparent" SelectionMode="Single">
+                CanUserResizeColumns="True" RowHeight="26" Background="Transparent" SelectionMode="Single">
+        <DataGrid.Styles>
+          <!-- Texte trop long : « … », et le texte entier en infobulle (TrimmedTextTips). -->
+          <Style Selector="DataGridCell TextBlock">
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+          </Style>
+        </DataGrid.Styles>
         <DataGrid.Columns>
           <DataGridTemplateColumn Width="30" CanUserSort="False">
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate>
-                <PathIcon Width="14" Height="14" HorizontalAlignment="Center"
-                          Data="{Binding Category, Converter={x:Static conv:CategoryToGeometryConverter.Instance}}"
-                          Foreground="{Binding Category, Converter={x:Static conv:CategoryToBrushConverter.Instance}}" />
+                <!-- Comme dans les panneaux : icône dessinée aux couleurs des Options, ou vraie icône du système (Options → Affichage). -->
+                <Panel Classes.dimmed="{Binding IsDimmed}">
+                  <PathIcon Width="{DynamicResource FileIconSize}" Height="{DynamicResource FileIconSize}" HorizontalAlignment="Center" IsVisible="{Binding !HasShellIcon}"
+                            Data="{Binding Category, Converter={x:Static conv:CategoryToGeometryConverter.Instance}}"
+                            Foreground="{Binding IconBrush}" />
+                  <Image Width="{DynamicResource FileIconSize}" Height="{DynamicResource FileIconSize}" HorizontalAlignment="Center" IsVisible="{Binding HasShellIcon}"
+                         Source="{Binding ShellIcon}" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                </Panel>
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
-          <DataGridTextColumn Header="{l:T 'Nom'}" Binding="{Binding Name}" Width="2*" />
+          <DataGridTemplateColumn Header="{l:T 'Nom'}" Width="2*" SortMemberPath="Name">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <!-- Couleur du nom : celle des Options → Couleurs (style « colored »), sinon celle du thème. -->
+                <TextBlock Text="{Binding Name}" Classes.colored="{Binding HasNameColor}" VerticalAlignment="Center" Margin="12,0,4,0" />
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
           <DataGridTextColumn Header="{l:T 'Dossier'}" Binding="{Binding Folder}" Width="3*" />
           <DataGridTextColumn Header="{l:T 'Taille'}" Binding="{Binding SizeText}" Width="90" />
           <DataGridTextColumn Header="Date" Binding="{Binding DateText}" Width="130" />

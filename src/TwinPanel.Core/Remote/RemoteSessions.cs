@@ -1,6 +1,7 @@
 // TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-// Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
+// Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
 using System.Text;
+using TwinPanel.Core.Diagnostics;
 using TwinPanel.Core.Sources;
 
 namespace TwinPanel.Core.Remote;
@@ -32,6 +33,7 @@ public static class RemoteConnector
         ConnectionContext? jump = null;
         foreach (var hop in (store?.JumpChain(profile) ?? []).Reverse())
         {
+            RemoteSession.ProtectNames(hop); // le serveur de rebond n'apparaît pas non plus dans le journal
             var hopCreds = await CredentialResolver.ResolveAsync(hop, store, prompts).ConfigureAwait(false);
             if (hopCreds is null) return null;
             jump = new ConnectionContext { Profile = hop, Credentials = hopCreds, Prompts = prompts, KnownHosts = store?.KnownHosts, Trust = trust, Jump = jump };
@@ -94,6 +96,14 @@ public sealed class RemoteSession : IAsyncDisposable
     public bool SupportsOwnership => _browser.SupportsOwnership;
     public DateTime OpenedUtc { get; } = DateTime.UtcNow;
 
+    /// <summary>Repère anonyme dans le journal de fonctionnement : « serveur SFTP #3fa2 ».</summary>
+    public string LogName => LogNameOf(Profile);
+
+    public static string LogNameOf(ConnectionProfile p) => LogScrubber.Pseudonym(L.F("serveur {0}", RemoteProtocols.Label(p.Protocol)), p.Id.ToString());
+
+    /// <summary>Noms qui ne doivent jamais apparaître dans le journal.</summary>
+    public static void ProtectNames(ConnectionProfile p, string? alias = null) => AppLog.Protect(p.Name, p.Host, p.UserName, alias, p.ButtonLabel);
+
     public PanelRemotePath PathFor(string remotePath) => new(Scheme, Alias, RemotePath.Normalize(remotePath));
 
     /// <summary>Dossier d'arrivée : celui de la fiche, sinon le dossier personnel.</summary>
@@ -128,7 +138,21 @@ public sealed class RemoteSession : IAsyncDisposable
         UseAsync<bool>(async fs => { await work(fs).ConfigureAwait(false); return true; }, ct);
 
     /// <summary>Nouvelle connexion indépendante (mêmes identifiants, clés déjà acceptées) pour une tâche de fond.</summary>
-    public Task<IRemoteFileSystem> OpenWorkerAsync(CancellationToken ct) => RemoteConnector.OpenAsync(_ctx, ct);
+    public async Task<IRemoteFileSystem> OpenWorkerAsync(CancellationToken ct)
+    {
+        var started = DateTime.UtcNow;
+        try
+        {
+            var fs = await RemoteConnector.OpenAsync(_ctx, ct).ConfigureAwait(false);
+            AppLog.Detail(LogCategory.Connection, L.F("{0} : connexion de travail ouverte en {1:0.0} s", LogName, (DateTime.UtcNow - started).TotalSeconds));
+            return fs;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            AppLog.Exception(LogCategory.Connection, L.F("{0} : connexion de travail refusée", LogName), ex);
+            throw;
+        }
+    }
 
     private async Task ReconnectAsync(CancellationToken ct)
     {
@@ -137,7 +161,14 @@ public sealed class RemoteSession : IAsyncDisposable
         {
             if (_browser.IsConnected) return;
             var old = _browser;
-            _browser = await RemoteConnector.OpenAsync(_ctx, ct).ConfigureAwait(false);
+            AppLog.Info(LogCategory.Connection, L.F("{0} : connexion coupée, reconnexion…", LogName));
+            try { _browser = await RemoteConnector.OpenAsync(_ctx, ct).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                AppLog.Exception(LogCategory.Connection, L.F("{0} : reconnexion ratée", LogName), ex);
+                throw;
+            }
+            AppLog.Info(LogCategory.Connection, L.F("{0} : reconnecté", LogName));
             try { await old.DisposeAsync().ConfigureAwait(false); } catch (Exception ex) when (RemoteErrors.IsTranslatable(ex) || ex is ObjectDisposedException) { }
         }
         finally { _reconnect.Release(); }
@@ -171,9 +202,29 @@ public sealed class RemoteSessionManager
     public async Task<RemoteSession?> ConnectAsync(ConnectionProfile profile, ConnectionStore? store, IConnectionPrompts prompts, CancellationToken ct)
     {
         if (FindByProfile(profile.Id) is { } existing) return existing;
+        RemoteSession.ProtectNames(profile);
+        var logName = RemoteSession.LogNameOf(profile);
         var ctx = await RemoteConnector.PrepareAsync(profile, store, prompts).ConfigureAwait(false);
-        if (ctx is null) return null;
-        var fs = await RemoteConnector.OpenAsync(ctx, ct).ConfigureAwait(false);
+        if (ctx is null)
+        {
+            AppLog.Info(LogCategory.Connection, L.F("{0} : connexion annulée par l'utilisateur", logName));
+            return null;
+        }
+        var started = DateTime.UtcNow;
+        IRemoteFileSystem fs;
+        try { fs = await RemoteConnector.OpenAsync(ctx, ct).ConfigureAwait(false); }
+        catch (OperationCanceledException)
+        {
+            AppLog.Info(LogCategory.Connection, L.F("{0} : connexion arrêtée", logName));
+            throw;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Exception(LogCategory.Connection, L.F("{0} : connexion refusée", logName), ex);
+            throw;
+        }
+        AppLog.Info(LogCategory.Connection, L.F("{0} : connexion ouverte en {1:0.0} s{2}", logName, (DateTime.UtcNow - started).TotalSeconds,
+            ctx.Jump is not null ? L.T(" (par un serveur de rebond)") : string.Empty));
         ctx.Credentials.CommitRemembered();
         if (store?.FindProfile(profile.Id) is not null) store.MarkUsed(profile.Id);
 
@@ -183,6 +234,7 @@ public sealed class RemoteSessionManager
             session = new RemoteSession(MakeAlias(profile.Name.Length > 0 ? profile.Name : profile.Host), ctx, fs);
             _sessions[session.Alias] = session;
         }
+        RemoteSession.ProtectNames(profile, session.Alias);
         SessionsChanged?.Invoke(this, EventArgs.Empty);
         return session;
     }
@@ -190,6 +242,7 @@ public sealed class RemoteSessionManager
     public async Task CloseAsync(RemoteSession session)
     {
         lock (_gate) _sessions.Remove(session.Alias);
+        AppLog.Info(LogCategory.Connection, L.F("{0} : connexion fermée", session.LogName));
         await session.DisposeAsync().ConfigureAwait(false);
         SessionsChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -236,7 +289,9 @@ public sealed class RemoteFileSource(RemoteSessionManager sessions) : IFileSourc
         if (!PanelRemotePath.TryParse(path, out var p)) throw new DirectoryNotFoundException(path);
         var session = sessions.Find(p.Session)
                       ?? throw new RemoteException(L.F("La connexion « {0} » est fermée. Rouvre-la depuis le gestionnaire (Ctrl+F).", p.Session));
+        var started = DateTime.UtcNow;
         var items = await session.UseAsync(fs => fs.ListAsync(p.Path, ct), ct).ConfigureAwait(false);
+        AppLog.Detail(LogCategory.Connection, L.F("{0} : dossier lu, {1} élément(s) en {2:0} ms", session.LogName, items.Count, (DateTime.UtcNow - started).TotalMilliseconds));
 
         var result = new List<FileEntry>();
         if (GetParent(path) is { } parent)

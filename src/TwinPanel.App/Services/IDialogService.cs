@@ -1,5 +1,5 @@
 // TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-// Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
+// Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
 using TwinPanel.Core;
 using TwinPanel.Core.Operations;
 
@@ -12,6 +12,13 @@ public sealed record TransferRequest(string Destination, ConflictPolicy? Policy)
 public interface IDialogService
 {
     Task<bool> ConfirmAsync(string title, string message);
+    /// <summary>Confirmation d'une action qu'on ne peut pas défaire : « Annuler » est le bouton par défaut (Entrée ne confirme pas).</summary>
+    Task<bool> ConfirmDangerAsync(string title, string message, string actionLabel);
+    /// <summary>Fenêtre du journal des opérations (Ctrl+J).</summary>
+    Task ShowJournalAsync(TwinPanel.Core.Journal.OperationJournal journal, Func<TwinPanel.Core.Journal.JournalEntry, Task<bool>> undo,
+        Func<TwinPanel.Core.Journal.JournalEntry, Task> goTo);
+    /// <summary>≡ → Aide → Journal de fonctionnement… : lignes, filtres, mode dépannage, « Signaler un bug… ».</summary>
+    Task ShowAppLogAsync();
     /// <summary>selectLength : nombre de caractères présélectionnés (ex. le nom sans l'extension).</summary>
     Task<string?> PromptAsync(string title, string message, string defaultValue = "", int? selectLength = null);
     /// <summary>Mot de passe d'une archive à ouvrir ; null si annulé.</summary>
@@ -35,12 +42,15 @@ public interface IDialogService
     void ShowHelp(IReadOnlyList<TwinPanel.App.Views.HelpShortcut> shortcuts, bool atShortcuts);
 
     /// <summary>Fenêtre « À propos » avec le logo.</summary>
-    Task ShowAboutAsync(string title, string text, IReadOnlyList<string> details);
+    /// <param name="downloads">Lit le texte « Téléchargements de cette version… » (Internet) ; null : pas de ligne.</param>
+    Task ShowAboutAsync(string title, string text, IReadOnlyList<string> details, Func<CancellationToken, Task<string>>? downloads = null);
     /// <summary>
     /// Cases à cocher (une case grisée n'est pas modifiable). Null si annulé ; sinon l'état de chaque case.
     /// Le bouton de validation n'est actif que si une case au moins est cochée.
     /// </summary>
     Task<bool[]?> ChooseItemsAsync(string title, string message, IReadOnlyList<(string Label, bool Checked, bool Enabled)> items, string okLabel);
+    /// <summary>Travail long dans une petite fenêtre avec sa progression (de 0 à 1 ; rien d'annoncé : barre qui défile). Faux : annulé.</summary>
+    Task<bool> RunWithProgressAsync(string title, string message, Func<IProgress<double>, CancellationToken, Task> work, bool canCancel = true);
     /// <summary>Affiche un message long (liste) avec un bouton OK.</summary>
     Task ShowListAsync(string title, string message, IReadOnlyList<string> lines);
     /// <summary>Visionneuse intégrée (fenêtre non modale).</summary>

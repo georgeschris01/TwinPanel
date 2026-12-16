@@ -20,11 +20,16 @@
     <PackageReference Include="MetadataExtractor" Version="2.9.3" />
     <!-- Écriture des zip chiffrés en AES-256, MIT. -->
     <PackageReference Include="SharpZipLib" Version="1.4.2" />
+    <!-- Texte des PDF pour la recherche de texte (Apache-2.0, aucune dépendance sous .NET 10). -->
+    <PackageReference Include="PdfPig" Version="0.1.16" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="TwinPanel.Core.Tests" />
     <Using Include="TwinPanel.Core.Localization" />
     <!-- Traductions anglaises de l'interface. -->
-    <EmbeddedResource Include="Localization\en.json" LogicalName="TwinPanel.Core.Localization.en.json" />
+    <!-- Une traduction par fichier (en.json, nl.json…) : chacune est proposée dans les Options. -->
+    <EmbeddedResource Include="Localization\*.json" LogicalName="TwinPanel.Core.Localization.%(Filename)%(Extension)" />
+    <!-- Clé publique des mises à jour (créée par creer-cle.bat) ; absente : mises à jour désactivées. -->
+    <EmbeddedResource Include="Updates\update-public-key.pem" LogicalName="TwinPanel.Core.Updates.update-public-key.pem" Condition="Exists('Updates\update-public-key.pem')" />
   </ItemGroup>
 </Project>

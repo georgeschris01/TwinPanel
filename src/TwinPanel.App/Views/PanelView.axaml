@@ -1,5 +1,5 @@
 <!-- TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-     Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE. -->
+     Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE. -->
 <UserControl xmlns="https://github.com/avaloniaui"
         xmlns:l="using:TwinPanel.App.Views"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -67,6 +67,34 @@
     <Style Selector="PathIcon.tinted">
       <Setter Property="Foreground" Value="{Binding IconBrush}" />
     </Style>
+    <!-- Jauges de place des disques : couleur d'accent, rouge au-delà de 90 % utilisés -->
+    <Style Selector="ProgressBar.gauge">
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Minimum" Value="0" />
+      <Setter Property="Maximum" Value="100" />
+      <Setter Property="CornerRadius" Value="2" />
+      <Setter Property="Background" Value="{DynamicResource PanelBorder}" />
+      <Setter Property="Foreground" Value="{DynamicResource SystemControlHighlightAccentBrush}" />
+    </Style>
+    <Style Selector="ProgressBar.gauge.full">
+      <Setter Property="Foreground" Value="#D9534F" />
+    </Style>
+    <!-- Cartes de la vue « Ce PC » -->
+    <Style Selector="Button.driveCard">
+      <Setter Property="Width" Value="250" />
+      <Setter Property="Margin" Value="0,0,10,10" />
+      <Setter Property="Padding" Value="12,10" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Background" Value="{DynamicResource ChipBackground}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PanelBorder}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <!-- Fichiers cachés estompés (Options → Affichage) -->
+    <Style Selector=":is(Control).dimmed">
+      <Setter Property="Opacity" Value="0.5" />
+    </Style>
     <!-- Taille du texte des listes : Options → Affichage (ressource mise à jour par la fenêtre principale). -->
     <Style Selector="DataGridCell">
       <Setter Property="FontSize" Value="{DynamicResource PanelFontSize}" />
@@ -79,8 +107,9 @@
 
   <Border Classes="panel" Classes.active="{Binding IsActive}">
     <DockPanel>
-      <!-- Barre des lecteurs : disques puis connexions (Options → Affichage pour la masquer) -->
-      <ItemsControl DockPanel.Dock="Top" Margin="8,8,8,0" ItemsSource="{Binding DriveBar}" IsVisible="{Binding ShowDriveBar}">
+      <!-- Barre des lecteurs : disques puis connexions (Options → Affichage pour la masquer).
+           Lecteurs réseau et connexions : rangés en les glissant, chacun dans son groupe. -->
+      <ItemsControl x:Name="DriveBarList" DockPanel.Dock="Top" Margin="8,8,8,0" ItemsSource="{Binding DriveBar}" IsVisible="{Binding ShowDriveBar}">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate>
             <WrapPanel Orientation="Horizontal" />
@@ -92,10 +121,14 @@
               <Rectangle Width="1" Height="18" Margin="4,0" Fill="{DynamicResource PanelBorder}" IsVisible="{Binding IsSeparator}" />
               <Button Classes="drive" Classes.current="{Binding IsCurrent}" IsVisible="{Binding IsButton}" ToolTip.Tip="{Binding Tooltip}"
                       Command="{Binding $parent[ItemsControl].DataContext.OpenDriveButtonCommand}" CommandParameter="{Binding}">
-                <StackPanel Orientation="Horizontal" Spacing="4">
-                  <PathIcon Data="{Binding Icon}" Width="13" Height="13" Classes.tinted="{Binding HasIconColor}" />
-                  <TextBlock Text="{Binding Label}" VerticalAlignment="Center" MaxWidth="120" TextTrimming="CharacterEllipsis" />
-                  <Ellipse Width="6" Height="6" Fill="#57AB5A" VerticalAlignment="Center" IsVisible="{Binding IsConnected}" />
+                <StackPanel Spacing="2">
+                  <StackPanel Orientation="Horizontal" Spacing="4">
+                    <PathIcon Data="{Binding Icon}" Width="13" Height="13" Classes.tinted="{Binding HasIconColor}" />
+                    <TextBlock Text="{Binding Label}" VerticalAlignment="Center" MaxWidth="120" TextTrimming="CharacterEllipsis" IsVisible="{Binding Label, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <Ellipse Width="6" Height="6" Fill="#57AB5A" VerticalAlignment="Center" IsVisible="{Binding IsConnected}" />
+                  </StackPanel>
+                  <!-- Place utilisée du disque (détail dans l'infobulle) -->
+                  <ProgressBar Classes="gauge" Classes.full="{Binding IsAlmostFull}" Height="3" Value="{Binding UsedPercent}" IsVisible="{Binding HasGauge}" />
                 </StackPanel>
               </Button>
             </Panel>
@@ -123,6 +156,8 @@
                   <PathIcon Data="{StaticResource IconFolder}" Width="13" Height="13" Foreground="#F2B84B" IsVisible="{Binding !IsLocked}" />
                   <PathIcon Data="{StaticResource IconLock}" Width="12" Height="12" Foreground="#E08A3C" IsVisible="{Binding IsLocked}" ToolTip.Tip="{Binding LockTooltip}" />
                   <views:ScrollingText Text="{Binding DisplayTitle}" VerticalAlignment="Center" MaxWidth="160" ToolTip.Tip="{Binding CurrentPath}" />
+                  <!-- Onglet de serveur qui attend sa connexion au démarrage. -->
+                  <TextBlock Classes="subtle" FontStyle="Italic" Text="{Binding WaitingText}" IsVisible="{Binding IsWaiting}" VerticalAlignment="Center" />
                   <Button Classes="icon small" Width="20" Height="20" Padding="4"
                           ToolTip.Tip="{l:T 'Fermer l\'onglet (Ctrl+W)'}"
                           Command="{Binding $parent[ListBox].DataContext.CloseTabCommand}"
@@ -194,15 +229,22 @@
                    IsVisible="{Binding Current.IsScanning}" />
 
       <!-- Pied du panneau -->
-      <Grid DockPanel.Dock="Bottom" ColumnDefinitions="Auto,*,Auto,Auto,Auto" Margin="12,4,12,8">
+      <Grid DockPanel.Dock="Bottom" ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" Margin="12,4,12,8">
         <Border Classes="keycap" Margin="0,0,8,0" IsVisible="{Binding Current.IsFlat}" ToolTip.Tip="{l:T 'Tous les fichiers des sous-dossiers (Ctrl+B pour revenir à la liste normale)'}">
           <TextBlock Text="{l:T 'Vue à plat'}" />
         </Border>
         <TextBlock Grid.Column="1" Classes="subtle" Text="{Binding Current.Summary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
         <TextBlock Grid.Column="2" Classes="subtle" Margin="12,0,0,0" Text="{Binding Current.SelectionInfo}" VerticalAlignment="Center" />
-        <Button Grid.Column="3" Margin="12,0,0,0" Padding="8,1" MinHeight="0" Content="{l:T 'Arrêter'}" ToolTip.Tip="{l:T 'Arrêter la lecture et garder ce qui a été trouvé (Échap)'}"
+        <!-- Capacité du disque affiché (PC, ou serveur qui la donne) -->
+        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" Margin="12,0,0,0" IsVisible="{Binding HasDisk}"
+                    ToolTip.Tip="{Binding DiskTooltip}" Background="Transparent">
+          <PathIcon Data="{StaticResource IconDrive}" Width="14" Height="14" VerticalAlignment="Center" />
+          <ProgressBar Classes="gauge" Classes.full="{Binding DiskAlmostFull}" Width="110" Height="8" Value="{Binding DiskUsedPercent}" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding DiskText}" FontWeight="SemiBold" VerticalAlignment="Center" />
+        </StackPanel>
+        <Button Grid.Column="4" Margin="12,0,0,0" Padding="8,1" MinHeight="0" Content="{l:T 'Arrêter'}" ToolTip.Tip="{l:T 'Arrêter la lecture et garder ce qui a été trouvé (Échap)'}"
                 Command="{Binding StopFlatScanCommand}" IsVisible="{Binding Current.IsScanning}" />
-        <Border Grid.Column="4" Classes="keycap" Margin="12,0,0,0" IsVisible="{Binding QuickSearch, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+        <Border Grid.Column="5" Classes="keycap" Margin="12,0,0,0" IsVisible="{Binding QuickSearch, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
           <TextBlock Text="{Binding QuickSearch, StringFormat={l:T 'Recherche : {0}'}}" />
         </Border>
       </Grid>
@@ -231,6 +273,7 @@
 
         <Panel Grid.Column="1">
           <Panel IsVisible="{Binding !IsQuickView}">
+          <Panel IsVisible="{Binding !IsDrivesView}">
           <!-- Liste des fichiers : la ligne surlignée est le curseur ; les fichiers marqués sont en rouge. -->
           <DataGrid x:Name="FileGrid" Margin="4,0" IsVisible="{Binding !Current.IsThumbnails}"
                     ItemsSource="{Binding Current.Items}"
@@ -247,30 +290,35 @@
               <DataGridTemplateColumn Width="32" CanUserSort="False" CanUserResize="False" CanUserReorder="False">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
-                    <Panel>
-                      <PathIcon Width="16" Height="16" HorizontalAlignment="Center" IsVisible="{Binding !HasShellIcon}"
+                    <!-- Taille des icônes : Options → Affichage (ressource FileIconSize) ; élément caché : estompé. -->
+                    <Panel Classes.dimmed="{Binding IsDimmed}">
+                      <PathIcon Width="{DynamicResource FileIconSize}" Height="{DynamicResource FileIconSize}" HorizontalAlignment="Center" IsVisible="{Binding !HasShellIcon}"
                                 Data="{Binding Category, Converter={x:Static conv:CategoryToGeometryConverter.Instance}}"
                                 Foreground="{Binding IconBrush}" />
-                      <!-- Vraie icône de Windows (Options → Affichage), image 32 px montrée en 16 : nette sur les écrans agrandis -->
-                      <Image Width="16" Height="16" HorizontalAlignment="Center" IsVisible="{Binding HasShellIcon}"
+                      <!-- Vraie icône de Windows (Options → Affichage), image 32 px : nette sur les écrans agrandis -->
+                      <Image Width="{DynamicResource FileIconSize}" Height="{DynamicResource FileIconSize}" HorizontalAlignment="Center" IsVisible="{Binding HasShellIcon}"
                              Source="{Binding ShellIcon}" RenderOptions.BitmapInterpolationMode="HighQuality" />
                     </Panel>
                   </DataTemplate>
                 </DataGridTemplateColumn.CellTemplate>
               </DataGridTemplateColumn>
-              <DataGridTemplateColumn Header="{l:T 'Nom'}" Width="*" SortMemberPath="Name">
+              <!-- Largeur fixe recalculée par le code (FitNameColumn) : une colonne « * » empêcherait d'élargir les autres. -->
+              <DataGridTemplateColumn Header="{l:T 'Nom'}" Width="300" SortMemberPath="Name">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
                     <!-- Le Panel accueille la case du renommage ; le texte n'occupe que sa largeur, pour distinguer un clic sur le nom. -->
+                    <!-- Bordure : dossier visé pendant un glisser (on n'y entre que sur la colonne Nom). -->
+                    <Border Classes="dropFrame" Classes.dropTarget="{Binding IsDropTarget}" Classes.arrived="{Binding IsJustArrived}">
                     <Panel>
-                      <TextBlock Text="{Binding DisplayName}" Classes="fileName" Classes.marked="{Binding IsMarked}" Classes.colored="{Binding HasNameColor}"
+                      <TextBlock Text="{Binding DisplayName}" Classes="fileName" Classes.marked="{Binding IsMarked}" Classes.colored="{Binding HasNameColor}" Classes.dimmed="{Binding IsDimmed}"
                                  HorizontalAlignment="Left" VerticalAlignment="Center" Margin="4,0" TextTrimming="CharacterEllipsis" />
                     </Panel>
+                    </Border>
                   </DataTemplate>
                 </DataGridTemplateColumn.CellTemplate>
               </DataGridTemplateColumn>
               <!-- Vue à plat seulement (Ctrl+B) -->
-              <DataGridTemplateColumn Header="{l:T 'Dossier'}" Width="200" SortMemberPath="Folder" IsVisible="False">
+              <DataGridTemplateColumn Header="{l:T 'Dossier'}" Width="200" SortMemberPath="Folder" CanUserSort="True" IsVisible="False">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
                     <TextBlock Text="{Binding FolderText}" Classes.marked="{Binding IsMarked}" VerticalAlignment="Center" Margin="4,0" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding FolderText}" />
@@ -284,7 +332,7 @@
                   </DataTemplate>
                 </DataGridTemplateColumn.CellTemplate>
               </DataGridTemplateColumn>
-              <DataGridTemplateColumn Header="{l:T 'Taille'}" Width="90" SortMemberPath="Size">
+              <DataGridTemplateColumn Header="{l:T 'Taille'}" Width="90" SortMemberPath="Size" CanUserSort="True">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
                     <TextBlock Text="{Binding SizeText}" Classes.marked="{Binding IsMarked}" VerticalAlignment="Center"
@@ -292,28 +340,28 @@
                   </DataTemplate>
                 </DataGridTemplateColumn.CellTemplate>
               </DataGridTemplateColumn>
-              <DataGridTemplateColumn Header="Date" Width="130" SortMemberPath="Date">
+              <DataGridTemplateColumn Header="Date" Width="130" SortMemberPath="Date" CanUserSort="True">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
                     <TextBlock Text="{Binding DisplayDate}" Classes.marked="{Binding IsMarked}" VerticalAlignment="Center" Margin="4,0" />
                   </DataTemplate>
                 </DataGridTemplateColumn.CellTemplate>
               </DataGridTemplateColumn>
-              <DataGridTemplateColumn Header="{l:T 'Droits'}" Width="62" SortMemberPath="Mode" IsVisible="False">
+              <DataGridTemplateColumn Header="{l:T 'Droits'}" Width="62" SortMemberPath="Mode" CanUserSort="True" IsVisible="False">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
                     <TextBlock Text="{Binding DisplayMode}" Classes.marked="{Binding IsMarked}" VerticalAlignment="Center" Margin="4,0" FontFamily="Consolas,Menlo,monospace" TextTrimming="CharacterEllipsis" />
                   </DataTemplate>
                 </DataGridTemplateColumn.CellTemplate>
               </DataGridTemplateColumn>
-              <DataGridTemplateColumn Header="{l:T 'Propriétaire'}" Width="100" SortMemberPath="Owner" IsVisible="False">
+              <DataGridTemplateColumn Header="{l:T 'Propriétaire'}" Width="100" SortMemberPath="Owner" CanUserSort="True" IsVisible="False">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
                     <TextBlock Text="{Binding DisplayOwner}" Classes.marked="{Binding IsMarked}" VerticalAlignment="Center" Margin="4,0" TextTrimming="CharacterEllipsis" />
                   </DataTemplate>
                 </DataGridTemplateColumn.CellTemplate>
               </DataGridTemplateColumn>
-              <DataGridTemplateColumn Header="{l:T 'Groupe'}" Width="90" SortMemberPath="Group" IsVisible="False">
+              <DataGridTemplateColumn Header="{l:T 'Groupe'}" Width="90" SortMemberPath="Group" CanUserSort="True" IsVisible="False">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
                     <TextBlock Text="{Binding DisplayGroup}" Classes.marked="{Binding IsMarked}" VerticalAlignment="Center" Margin="4,0" TextTrimming="CharacterEllipsis" />
@@ -356,6 +404,42 @@
             <views:ThumbnailView x:Name="ThumbList" />
             <ScrollBar x:Name="ThumbBar" Grid.Column="1" AllowAutoHide="False" />
           </Grid>
+          </Panel>
+
+          <!-- Ce PC (Alt+F1) : tous les disques avec leur place libre ; clic : ouvrir, Échap : revenir -->
+          <ScrollViewer x:Name="DrivesView" IsVisible="{Binding IsDrivesView}" Margin="8,4" Focusable="True">
+            <ScrollViewer.KeyBindings>
+              <KeyBinding Gesture="Escape" Command="{Binding ToggleDrivesViewCommand}" />
+            </ScrollViewer.KeyBindings>
+            <StackPanel Spacing="10">
+              <TextBlock Text="{l:T 'Ce PC'}" FontSize="16" FontWeight="SemiBold" />
+              <ItemsControl ItemsSource="{Binding DriveCards}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel Orientation="Horizontal" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:DriveCardViewModel">
+                    <Button Classes="driveCard" ToolTip.Tip="{Binding Tooltip}"
+                            Command="{Binding $parent[ItemsControl].DataContext.OpenDriveCardCommand}" CommandParameter="{Binding}">
+                      <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto">
+                        <PathIcon Grid.RowSpan="3" Data="{Binding Icon}" Width="32" Height="32" Margin="0,0,12,0" VerticalAlignment="Center" />
+                        <!-- TextBlock : dans un texte direct, Avalonia prendrait « _ » pour une touche de raccourci. -->
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                          <TextBlock Text="{Binding Volume}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="140" />
+                          <TextBlock Classes="subtle" Text="{Binding Label, StringFormat='({0})'}" />
+                        </StackPanel>
+                        <ProgressBar Grid.Row="1" Grid.Column="1" Classes="gauge" Classes.full="{Binding IsAlmostFull}" Height="8" Margin="0,6"
+                                     Value="{Binding UsedPercent}" IsVisible="{Binding HasGauge}" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Classes="subtle" Text="{Binding SpaceText}" />
+                      </Grid>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </ScrollViewer>
           </Panel>
 
           <!-- Vue rapide (Ctrl+Q) : aperçu de l'élément sous le curseur de l'autre panneau -->

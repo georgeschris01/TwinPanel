@@ -1,5 +1,5 @@
 <!-- TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-     Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE. -->
+     Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE. -->
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:l="using:TwinPanel.App.Views"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -451,6 +451,12 @@
           <Button Content="{l:T 'Définir / changer le mot de passe maître…'}" Classes="accent" Command="{Binding SetMasterPasswordCommand}" Margin="0,0,8,8" />
           <Button Content="{l:T 'Retirer le mot de passe maître'}" Command="{Binding RemoveMasterPasswordCommand}" IsEnabled="{Binding HasMaster}" Margin="0,0,8,8" />
           <Button Content="{l:T 'Verrouiller maintenant'}" Command="{Binding LockVaultCommand}" IsEnabled="{Binding HasMaster}" Margin="0,0,8,8" />
+        </WrapPanel>
+        <TextBlock Classes="section" Text="{l:T 'Code de secours'}" IsVisible="{Binding HasMaster}" />
+        <TextBlock Text="{Binding RecoveryStatus}" TextWrapping="Wrap" IsVisible="{Binding HasMaster}" />
+        <WrapPanel IsVisible="{Binding HasMaster}">
+          <Button Content="{l:T 'Créer un nouveau code de secours…'}" Command="{Binding CreateRecoveryCodeCommand}" Margin="0,0,8,8" />
+          <Button Content="{l:T 'Mot de passe maître oublié ?'}" Command="{Binding ForgotMasterPasswordCommand}" Margin="0,0,8,8" />
         </WrapPanel>
         <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{Binding HasMaster}">
           <TextBlock Text="{l:T 'Verrouiller automatiquement après'}" VerticalAlignment="Center" />

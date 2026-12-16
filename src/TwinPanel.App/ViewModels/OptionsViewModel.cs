@@ -1,5 +1,5 @@
 // TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-// Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
+// Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
 using System.Collections.ObjectModel;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -9,6 +9,7 @@ using TwinPanel.App.Services;
 using TwinPanel.Core;
 using TwinPanel.Core.Customization;
 using TwinPanel.Core.Remote;
+using TwinPanel.Core.Updates;
 using TwinPanel.Core.Settings;
 using TwinPanel.Core.Tools;
 // Alias : les propriétés TerminalKind et SizeDisplay de cette fenêtre cachent les types du même nom.
@@ -274,7 +275,7 @@ public partial class OptionsViewModel : ObservableObject
     private IOptionsHost? _host;
 
     public static IReadOnlyList<string> Pages { get; } =
-        ["Display", "Colors", "Behavior", "Startup", "Shortcuts", "ButtonBar", "StartMenu", "Editors", "Terminal", "Backup", "Sync"];
+        ["Display", "Colors", "Behavior", "Startup", "Shortcuts", "ButtonBar", "StartMenu", "Editors", "Terminal", "Backup", "Sync", "Security", "Updates"];
 
     public OptionsViewModel(AppSettings settings, ConnectionStore? connections, IDialogService dialogs, string? page = null)
     {
@@ -287,7 +288,10 @@ public partial class OptionsViewModel : ObservableObject
         Fonts = BuildFontList();
         HangWatchdog.Step($"Options : {Fonts.Count} polices ; chargement des réglages");
         LoadFrom(settings);
+        LoadUpdates();
+        TranslationLanguage = DefaultTranslationLanguage();
         if (connections is not null) SyncFolder = SyncState.Load(connections.Directory).Folder;
+        RefreshVault();
         HangWatchdog.Step("Options : réglages chargés");
         SelectedPage = Math.Max(0, page is null ? 0 : Pages.ToList().IndexOf(page));
     }
@@ -298,19 +302,16 @@ public partial class OptionsViewModel : ObservableObject
     [ObservableProperty] private string _message = string.Empty;
 
     // ---- Affichage
-    /// <summary>Les noms des langues restent écrits dans leur propre langue, pour qu'on retrouve toujours la sienne.</summary>
-    public static IReadOnlyList<Choice<string>> Languages { get; } =
-        [new(string.Empty, L.T("Automatique (langue du système)")), new(L.French, "Français"), new(L.English, "English")];
 
     public static IReadOnlyList<Choice<string>> Themes { get; } = [new("System", L.T("Comme le système")), new("Light", L.T("Clair")), new("Dark", L.T("Sombre"))];
     public static IReadOnlyList<Choice<double>> RowHeights { get; } = [new(22, L.T("Compacte")), new(28, L.T("Normale")), new(34, L.T("Aérée"))];
     public static IReadOnlyList<Choice<SizeMode>> SizeDisplays { get; } =
-        [new(SizeMode.Auto, L.T("Automatique (o, Ko, Mo, Go)")), new(SizeMode.Bytes, L.T("En octets (1 234 567 o)")), new(SizeMode.Kilobytes, L.T("En Ko (1 206 Ko)"))];
+        [new(SizeMode.Auto, L.T("Automatique (o, Ko, Mo, Go, To)")), new(SizeMode.Bytes, L.T("En octets (1 234 567 o)")), new(SizeMode.Kilobytes, L.T("En Ko (1 206 Ko)"))];
     public static IReadOnlyList<string> DateFormats { get; } =
         ["dd/MM/yyyy HH:mm", "dd/MM/yyyy HH:mm:ss", "dd/MM/yy HH:mm", "yyyy-MM-dd HH:mm", "d MMM yyyy HH:mm", "dddd d MMMM yyyy"];
     public IReadOnlyList<string> Fonts { get; }
 
-    [ObservableProperty] private Choice<string> _language = Languages[0];
+    [ObservableProperty] private Choice<string> _language = BuildLanguages()[0];
     [ObservableProperty] private Choice<string> _theme = Themes[0];
     [ObservableProperty] private string _fontFamily = string.Empty;
     [ObservableProperty] private decimal? _fontSize = 14;
@@ -323,10 +324,29 @@ public partial class OptionsViewModel : ObservableObject
     [ObservableProperty] private bool _showGroupColumn;
     [ObservableProperty] private bool _showDurationColumn;
     [ObservableProperty] private bool _showFolderSizes;
+    [ObservableProperty] private bool _dimHiddenFiles = true;
+    [ObservableProperty] private Choice<int> _uiScale = UiScales[4];
+    [ObservableProperty] private Choice<double> _fileIconSize = FileIconSizes[0];
+
+    /// <summary>Taille de toute l'interface (en plus de la mise à l'échelle du système).</summary>
+    public static IReadOnlyList<Choice<int>> UiScales { get; } =
+        [.. TwinPanel.Core.Settings.UiSizes.Scales.Select(s => new Choice<int>(s, s == 100 ? L.F("{0} % (normale)", s) : L.F("{0} %", s)))];
+    public static IReadOnlyList<Choice<double>> FileIconSizes { get; } =
+        [new(16, L.T("Petites")), new(20, L.T("Moyennes")), new(24, L.T("Grandes")), new(32, L.T("Très grandes"))];
     [ObservableProperty] private bool _useShellIcons;
     public static IReadOnlyList<Choice<TabRowMode>> TabRowModes { get; } =
         [new(TabRowMode.Arrows, L.T("Une ligne, avec les flèches ‹ › pour faire défiler")), new(TabRowMode.Wrap, L.T("Plusieurs lignes (tous les onglets visibles)"))];
     [ObservableProperty] private Choice<TabRowMode> _tabRows = TabRowModes[0];
+
+    public static IReadOnlyList<Choice<DropAction>> DropActionChoices { get; } =
+    [
+        new(DropAction.Ask, L.T("Demander (petit menu « Copier ici / Déplacer ici »)")),
+        new(DropAction.Copy, L.T("Copier")),
+        new(DropAction.Move, L.T("Déplacer")),
+    ];
+    [ObservableProperty] private Choice<DropAction> _dropChoice = DropActionChoices[0];
+    [ObservableProperty] private bool _openTabOnDrop = true;
+    [ObservableProperty] private bool _openTabOnHover = true;
 
     public static IReadOnlyList<Choice<double>> ThumbnailSizes { get; } =
         [new(96, L.T("Petites")), new(160, L.T("Moyennes")), new(256, L.T("Grandes"))];
@@ -446,6 +466,32 @@ public partial class OptionsViewModel : ObservableObject
     [ObservableProperty] private string _leftPath = string.Empty;
     [ObservableProperty] private string _rightPath = string.Empty;
 
+    // ---- Mises à jour (updates.json, propre à cette machine : pas dans la copie des réglages)
+    public static IReadOnlyList<Choice<UpdateChannel>> UpdateChannelChoices { get; } =
+        [new(UpdateChannel.Stable, L.T("Stable (recommandé)")), new(UpdateChannel.Preview, L.T("Préversions (versions de test)"))];
+    [ObservableProperty] private bool _updateAutoCheck;
+    [ObservableProperty] private Choice<UpdateChannel> _updateVersions = UpdateChannelChoices[0];
+    public bool CanUpdate => UpdateService.IsSupported;
+    public bool CannotUpdate => !UpdateService.IsSupported;
+    public string UpdateVersion => L.F("Version installée : {0}", UpdateService.VersionText);
+
+    private void LoadUpdates()
+    {
+        var u = UpdateSettings.Load(AppPaths.DataDirectory);
+        UpdateAutoCheck = u.AutoCheck == true;
+        UpdateVersions = UpdateChannelChoices.First(c => c.Value == u.Channel);
+    }
+
+    private void SaveUpdates()
+    {
+        var u = UpdateSettings.Load(AppPaths.DataDirectory);
+        if (u.AutoCheck == true == UpdateAutoCheck && u.Channel == UpdateVersions.Value) return; // rien changé : la question reste à poser
+        if (u.Channel != UpdateVersions.Value) u.LastCheckUtc = default; // nouveau canal : cherché au prochain démarrage
+        u.AutoCheck = UpdateAutoCheck;
+        u.Channel = UpdateVersions.Value;
+        u.Save(AppPaths.DataDirectory);
+    }
+
     // ---- Raccourcis
     public ObservableCollection<ShortcutRow> AllShortcuts { get; } = [];
     public ObservableCollection<ShortcutRow> VisibleShortcuts { get; } = [];
@@ -551,6 +597,9 @@ public partial class OptionsViewModel : ObservableObject
         ShowVideoCodecColumn = a.ShowVideoCodecColumn;
         ShowAudioLanguagesColumn = a.ShowAudioLanguagesColumn;
         ShowFolderSizes = a.ShowFolderSizes;
+        DimHiddenFiles = a.DimHiddenFiles;
+        UiScale = UiScales.First(c => c.Value == TwinPanel.Core.Settings.UiSizes.Scale(a.UiScale));
+        FileIconSize = FileIconSizes.First(c => c.Value == TwinPanel.Core.Settings.UiSizes.IconSize(a.FileIconSize));
         UseShellIcons = a.UseShellIcons;
         TabRows = TabRowModes.FirstOrDefault(t => t.Value == a.TabRows) ?? TabRowModes[0];
         ThumbnailSize = ThumbnailSizes.FirstOrDefault(s => s.Value == a.ThumbnailSize) ?? ThumbnailSizes[1];
@@ -597,6 +646,9 @@ public partial class OptionsViewModel : ObservableObject
         TransferRetries = b.TransferRetries;
         MaxTransfers = b.MaxTransfers;
         ClickToRename = b.ClickToRename;
+        DropChoice = DropActionChoices.FirstOrDefault(d => d.Value == b.DropAction) ?? DropActionChoices[0];
+        OpenTabOnDrop = b.OpenTabOnDrop;
+        OpenTabOnHover = b.OpenTabOnHover;
         ShowTips = b.ShowTips;
         _nextTip = b.NextTip;
         RemoteRefreshSeconds = b.RemoteRefreshSeconds;
@@ -672,6 +724,9 @@ public partial class OptionsViewModel : ObservableObject
         a.ShowVideoCodecColumn = ShowVideoCodecColumn;
         a.ShowAudioLanguagesColumn = ShowAudioLanguagesColumn;
         a.ShowFolderSizes = ShowFolderSizes;
+        a.DimHiddenFiles = DimHiddenFiles;
+        a.UiScale = UiScale.Value;
+        a.FileIconSize = FileIconSize.Value;
         a.UseShellIcons = UseShellIcons;
         a.TabRows = TabRows.Value;
         a.ThumbnailSize = ThumbnailSize.Value;
@@ -704,6 +759,9 @@ public partial class OptionsViewModel : ObservableObject
             TransferRetries = (int)Math.Clamp(TransferRetries ?? 3, 0, 10),
             MaxTransfers = (int)Math.Clamp(MaxTransfers ?? TransferGate<object>.MinLimit, TransferGate<object>.MinLimit, TransferGate<object>.MaxLimit),
             ClickToRename = ClickToRename,
+            DropAction = DropChoice.Value,
+            OpenTabOnDrop = OpenTabOnDrop,
+            OpenTabOnHover = OpenTabOnHover,
             ShowTips = ShowTips,
             NextTip = _nextTip,
             RemoteRefreshSeconds = (int)Math.Clamp(RemoteRefreshSeconds ?? 15, 0, 3600),
@@ -725,6 +783,7 @@ public partial class OptionsViewModel : ObservableObject
             IntegratedHeight = s.Terminal.IntegratedHeight,
             IntegratedSplitRatio = s.Terminal.IntegratedSplitRatio,
             CommandsPanelOpen = s.Terminal.CommandsPanelOpen,
+            CommandsPanelWidth = s.Terminal.CommandsPanelWidth,
             SavedCommands = s.Terminal.SavedCommands,
         };
     }
@@ -766,6 +825,7 @@ public partial class OptionsViewModel : ObservableObject
         }
 
         SaveTo(_settings);
+        SaveUpdates();
         return true;
     }
 
@@ -1000,6 +1060,48 @@ public partial class OptionsViewModel : ObservableObject
         await _dialogs.ShowListAsync(L.T("Restaurer les réglages"), msg, details);
     }
 
+    // ---- Sécurité : coffre des mots de passe ----------------------------------------------------------------
+
+    [ObservableProperty] private string _vaultStatus = string.Empty;
+    [ObservableProperty] private string _recoveryStatus = string.Empty;
+    [ObservableProperty] private bool _hasMaster;
+
+    private void RefreshVault()
+    {
+        if (_connections?.Vault is not { } v) { VaultStatus = L.T("Coffre indisponible."); return; }
+        HasMaster = v.HasMasterPassword;
+        VaultStatus = !v.HasMasterPassword
+            ? L.T("Aucun mot de passe maître : les secrets sont protégés par ton compte sur cette machine.")
+            : v.IsUnlocked ? L.T("Protégé par un mot de passe maître. Le coffre est ouvert.") : L.T("Protégé par un mot de passe maître. Le coffre est verrouillé.");
+        RecoveryStatus = !v.HasMasterPassword ? L.T("Il sert quand un mot de passe maître est défini : un code est donné à ce moment-là.")
+            : v.HasRecoveryCode ? L.T("Code de secours : créé. Il permet de choisir un nouveau mot de passe maître si tu l'oublies.")
+            : L.T("Aucun code de secours : si tu oublies ton mot de passe maître, les secrets seront perdus. Crée-en un.");
+    }
+
+    [RelayCommand]
+    private async Task SetMasterPassword()
+    {
+        if (_connections is null) return;
+        if (await new VaultActions(_connections.Vault).ChangeMasterAsync() is { } done) Message = done;
+        RefreshVault();
+    }
+
+    [RelayCommand]
+    private async Task CreateRecoveryCode()
+    {
+        if (_connections is null) return;
+        if (await new VaultActions(_connections.Vault).CreateRecoveryCodeAsync() is { } done) Message = done;
+        RefreshVault();
+    }
+
+    [RelayCommand]
+    private async Task ForgotMasterPassword()
+    {
+        if (_connections is null) return;
+        await new VaultActions(_connections.Vault).ForgotAsync();
+        RefreshVault();
+    }
+
     // ---- Synchronisation entre machines ---------------------------------------------------------------------
 
     [ObservableProperty] private string _syncFolder = string.Empty;
@@ -1080,7 +1182,7 @@ public partial class OptionsViewModel : ObservableObject
         ], L.T("Envoyer"));
         if (chosen is null) return;
         var parts = Parts(chosen);
-        if (parts.HasFlag(TransferParts.Connections) && !await SyncVaultReadyAsync()) return;
+        if (ConfigSync.NeedsVault(_settings, parts) && !await SyncVaultReadyAsync()) return;
         bool isNew = !ConfigSync.Exists(state.Folder);
         if (isNew && !await _dialogs.ConfirmAsync(L.T("Synchronisation"), L.T("Tes connexions, tes clés SSH et tes mots de passe enregistrés vont être chiffrés dans un fichier, avec une phrase secrète que tu vas choisir.\n\nElle te sera demandée à chaque envoi et sur chaque machine. TwinPanel ne la garde pas et ne l'envoie nulle part.\n\nSi tu l'oublies, personne ne pourra plus ouvrir ce fichier. Note-la en lieu sûr.\n\nContinuer ?"))) return;
         if (await AskSyncPassphraseAsync(isNew) is not { } phrase) return;
@@ -1139,6 +1241,7 @@ public partial class OptionsViewModel : ObservableObject
             var restored = SettingsStore.Clone(_settings);
             SaveTo(restored); // ce qui vient d'être modifié ici et ne voyage pas reste affiché
             package.Settings.ApplyTo(restored);
+            ConfigSync.ApplyCommandSecrets(package, connections);
             _settings.Terminal.SavedCommands = restored.Terminal.SavedCommands;
             LoadFrom(restored);
         }

@@ -1,5 +1,5 @@
 // TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-// Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
+// Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
 using System.Formats.Tar;
 using System.IO.Compression;
 using System.Security.Cryptography;
@@ -106,6 +106,8 @@ public static class ArchiveEditor
             // Archive d'un serveur : le serveur d'abord. S'il refuse, la copie reste identique à ce qu'il contient.
             server?.ReplaceAsync(part, progress, ct).GetAwaiter().GetResult();
             File.Move(part, info.FullName, overwrite: true);
+            // Un .tar modifié peut garder la même taille et la même heure (horloge du disque grossière) : liste à relire.
+            ArchiveIndex.Forget(info.FullName);
         }
         finally
         {

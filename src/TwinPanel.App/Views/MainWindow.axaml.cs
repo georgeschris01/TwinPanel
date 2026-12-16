@@ -1,11 +1,12 @@
 // TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-// Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
+// Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using TwinPanel.App.ViewModels;
 using TwinPanel.Core.Terminal;
 
@@ -28,6 +29,8 @@ public partial class MainWindow : Window
         WireTerminalAddButton(AddRightButton, right: true);
         LeftTabList.ContextRequested += OpenTerminalTabMenu;
         RightTabList.ContextRequested += OpenTerminalTabMenu;
+        LeftTabList.DoubleTapped += RenameTerminalTab;
+        RightTabList.DoubleTapped += RenameTerminalTab;
         RecentFlyout.Opening += (_, _) =>
         {
             if (Vm is { } vm) AppMenus.FillRecent(RecentFlyout.Items, vm);
@@ -40,9 +43,12 @@ public partial class MainWindow : Window
         {
             if (DataContext is not MainWindowViewModel vm) return;
             await vm.InitializeAsync();
+            vm.StartAutoSync();
+            MainWindowViewModel.CleanOldStaging();
             LeftPanel.FocusList();
             await vm.OfferFirstStartSyncAsync();
             await vm.OfferPendingTransfersAsync();
+            await vm.OfferUpdateAsync(Environment.GetCommandLineArgs().Contains(TwinPanel.App.Services.UpdateService.FailedArgument));
         };
         Activated += (_, _) => Vm?.SetAppActive(true);
         Deactivated += (_, _) => Vm?.SetAppActive(false);
@@ -79,6 +85,12 @@ public partial class MainWindow : Window
             vm.RestartRequested += (_, _) =>
             {
                 Program.RestartAfterExit = true;
+                Close();
+            };
+            vm.UpdateExitRequested += (_, restart) =>
+            {
+                Program.RestartAfterExit = restart;
+                _closeConfirmed = true; // rien en cours : contrôlé avant l'installation
                 Close();
             };
             vm.AppearanceChanged += (_, _) => ApplyAppearance();
@@ -141,6 +153,7 @@ public partial class MainWindow : Window
             screen.Focus();
         }, DispatcherPriority.Loaded);
         vm.Terminal.CopyRequested += text => _ = Clipboard?.SetTextAsync(text);
+        vm.ClipboardHost = new FileClipboardHost(this);
         vm.Terminal.PropertyChanging += (_, e) =>
         {
             if (e.PropertyName == nameof(TerminalPanelViewModel.IsOpen) && vm.Terminal.IsOpen) RememberTerminalHeight();
@@ -160,9 +173,33 @@ public partial class MainWindow : Window
         TerminalSplitter.DragCompleted += (_, _) => RememberTerminalSplit(vm);
         vm.TerminalCommands.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(TerminalCommandsViewModel.IsOpen)) PlaceTerminalStrips(vm);
+            if (e.PropertyName != nameof(TerminalCommandsViewModel.IsOpen)) return;
+            PlaceTerminalStrips(vm);
+            LayOutCommands(vm);
         };
+        CommandsSplitter.DragCompleted += (_, _) =>
+        {
+            if (TerminalArea.ColumnDefinitions[2].Width is { IsAbsolute: true } width) vm.Settings.Terminal.CommandsPanelWidth = width.Value;
+        };
+        // Fenêtre rétrécie ou agrandie : la largeur choisie, dans la place qu'il y a.
+        TerminalArea.SizeChanged += (_, e) =>
+        {
+            if (e.WidthChanged) LayOutCommands(vm);
+        };
+        LayOutCommands(vm);
         PlaceTerminalStrips(vm);
+    }
+
+    /// <summary>La largeur du panneau des commandes n'existe que s'il est ouvert, sinon sa place resterait vide.</summary>
+    private void LayOutCommands(MainWindowViewModel vm)
+    {
+        bool open = vm.TerminalCommands.IsOpen;
+        var (terminal, commands) = (TerminalArea.ColumnDefinitions[0], TerminalArea.ColumnDefinitions[2]);
+        terminal.MinWidth = open ? TerminalCommandsWidth.MinTerminal : 0;
+        commands.MinWidth = open ? TerminalCommandsWidth.Min : 0;
+        commands.Width = open
+            ? new GridLength(TerminalCommandsWidth.ToApply(vm.Settings.Terminal.CommandsPanelWidth, TerminalArea.Bounds.Width - CommandsSplitter.Width))
+            : GridLength.Auto;
     }
 
     private void LayOutTerminalSides(MainWindowViewModel vm)
@@ -270,6 +307,8 @@ public partial class MainWindow : Window
         }
         else if (e.Key == Key.Tab)
         {
+            // Dans une case de chemin (Ctrl+L), Tab complète le nom du dossier.
+            if (e.KeyModifiers == KeyModifiers.None && PathField.Owns(e.Source)) return;
             if (e.KeyModifiers == KeyModifiers.None)
             {
                 // Tab : passe à l'autre panneau.
@@ -401,6 +440,15 @@ public partial class MainWindow : Window
         vm.Terminal.RequestFocus();
     }, DispatcherPriority.Background);
 
+    /// <summary>Double-clic sur un onglet du terminal, hors de ses boutons : le renommer.</summary>
+    private void RenameTerminalTab(object? sender, TappedEventArgs e)
+    {
+        if (Vm is not { } vm || e.Source is not Control { DataContext: TerminalTabViewModel tab } source) return;
+        if (source.FindAncestorOfType<Button>(includeSelf: true) is not null) return;
+        e.Handled = true;
+        _ = vm.RenameTerminalAsync(tab);
+    }
+
     private ContextMenu? _terminalTabMenu;
 
     /// <summary>Clic droit sur un onglet du terminal : en côte à côte, on choisit le côté de la copie.</summary>
@@ -413,11 +461,22 @@ public partial class MainWindow : Window
         menu.Items.Add(new MenuItem
         {
             Header = tab.ServerId is null ? L.T("Relancer") : L.T("Reconnecter"),
-            IsEnabled = tab.Restart is not null && tab.Session is not null,
+            IsEnabled = tab.Restart is not null && (tab.Session is not null || tab.IsPinned),
             Command = new CommunityToolkit.Mvvm.Input.AsyncRelayCommand(() =>
             {
                 chosen = vm.Terminal.RightTabs.Contains(tab);
                 return vm.ReconnectTerminal(tab);
+            }),
+        });
+        menu.Items.Add(new Separator());
+        menu.Items.Add(new MenuItem { Header = L.T("Renommer…"), Command = new CommunityToolkit.Mvvm.Input.AsyncRelayCommand(() => vm.RenameTerminalAsync(tab)) });
+        menu.Items.Add(new MenuItem
+        {
+            Header = tab.IsPinned ? L.T("Détacher cet onglet") : L.T("Épingler cet onglet"),
+            Command = new CommunityToolkit.Mvvm.Input.RelayCommand(() =>
+            {
+                chosen = vm.Terminal.RightTabs.Contains(tab);
+                vm.Terminal.SetPinned(tab, !tab.IsPinned);
             }),
         });
         menu.Items.Add(new Separator());
@@ -537,6 +596,12 @@ public partial class MainWindow : Window
     private bool TerminalHasKeyboard => TerminalScreen.IsFocused || TerminalScreen2.IsFocused
         || CommandsPane.IsKeyboardFocusWithin || TerminalSearchBar.IsKeyboardFocusWithin;
 
+    /// <summary>Couper / Copier / Coller des fichiers : pas quand on tape du texte (chemin, nom, ligne de commande…), qui garde les siens.</summary>
+    // Ctrl+Z (annuler la dernière opération) aussi : dans une case de texte, il annule la frappe.
+    private static readonly HashSet<string> FileClipboardCommands = ["ClipboardCopy", "ClipboardCut", "ClipboardPaste", "UndoRename"];
+
+    private bool TextHasKeyboard => FocusManager?.GetFocusedElement() is TextBox;
+
     /// <summary>
     /// Les raccourcis de la fenêtre passent avant la zone qui a le clavier. Sans ce garde, F8 ou Ctrl+W tapés
     /// dans un programme du terminal agiraient sur les fichiers. Refusé, le raccourci laisse la touche continuer.
@@ -565,7 +630,7 @@ public partial class MainWindow : Window
         _terminalGestures = [];
         foreach (var info in TwinPanel.App.Services.CommandCatalog.All)
         {
-            var command = TwinPanel.App.Services.CommandCatalog.Resolve(vm, info);
+            var command = TwinPanel.App.Services.CommandCatalog.Resolve(vm, info, L.F("touche {0}", TwinPanel.App.Services.CommandCatalog.GesturesFor(info, vm.Settings.Shortcuts)));
             if (command is null) continue;
             if (info.Id == "ShowHistory")
             {
@@ -580,10 +645,13 @@ public partial class MainWindow : Window
                 {
                     var gesture = KeyGesture.Parse(text);
                     bool forTerminal = TerminalShortcuts.Contains(info.Id);
+                    bool clipboard = FileClipboardCommands.Contains(info.Id);
                     KeyBindings.Add(new KeyBinding
                     {
                         Gesture = gesture,
-                        Command = forTerminal ? command : new FilesShortcut(command, () => !TerminalHasKeyboard),
+                        Command = forTerminal ? command
+                            : clipboard ? new FilesShortcut(command, () => !TerminalHasKeyboard && !TextHasKeyboard)
+                            : new FilesShortcut(command, () => !TerminalHasKeyboard),
                         CommandParameter = info.Parameter!,
                     });
                     if (forTerminal) _terminalGestures.Add(gesture);
@@ -614,10 +682,13 @@ public partial class MainWindow : Window
             app.Resources["PanelFontSize"] = MainWindowViewModel.PanelFontSize(a);
             // Titres des onglets (rubriques des Options, onglets du gestionnaire de connexions…), un peu plus grands que le texte.
             app.Resources["TabItemHeaderFontSize"] = size + 2;
+            app.Resources["FileIconSize"] = TwinPanel.Core.Settings.UiSizes.IconSize(a.FileIconSize);
             app.Resources["AppFontFamily"] = string.IsNullOrWhiteSpace(a.FontFamily)
                 ? new Avalonia.Media.FontFamily("fonts:Inter#Inter")
                 : new Avalonia.Media.FontFamily(a.FontFamily);
         }
+        // Taille de toute l'interface (toutes les fenêtres, menus et infobulles), appliquée tout de suite.
+        Services.UiScaling.Set(TwinPanel.Core.Settings.UiSizes.Scale(a.UiScale) / 100.0);
         LeftPanel.ApplyAppearance(a);
         RightPanel.ApplyAppearance(a);
         HangWatchdog.Step("Apparence : appliquée");

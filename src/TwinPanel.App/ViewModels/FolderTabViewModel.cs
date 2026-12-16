@@ -1,5 +1,5 @@
 // TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-// Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
+// Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
 using System.Collections.ObjectModel;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -46,6 +46,9 @@ public partial class FolderTabViewModel : ObservableObject, IDisposable
 
     /// <summary>Entrée sur une archive d'un serveur : branché par la fenêtre principale (téléchargement avec progression).</summary>
     public static Func<FileEntry, Task>? RemoteArchiveOpener { get; set; }
+
+    /// <summary>Entrée / double-clic sur un élément de la corbeille (donné par la fenêtre principale).</summary>
+    public static Func<FileEntry, Task>? TrashOpener { get; set; }
 
     /// <summary>Fichier d'une archive ouvert depuis une copie temporaire (copie, archive) : surveillé pour ne pas perdre une modification.</summary>
     public static Action<string, string, string>? ArchiveCopyOpened { get; set; }
@@ -117,26 +120,37 @@ public partial class FolderTabViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// Taille des dossiers d'un serveur : branché par la fenêtre principale (connexion à part, la navigation reste libre).
-    /// Reçoit les dossiers à mesurer et rend chaque résultat dès qu'il est connu.
+    /// Reçoit les dossiers à mesurer et rend chaque résultat dès qu'il est connu (chemin complet, octets),
+    /// y compris la taille de leurs sous-dossiers quand le serveur la donne en même temps (« du »).
     /// </summary>
-    public static Func<IReadOnlyList<FileEntry>, Action<FileEntry, long>, CancellationToken, Task>? RemoteFolderSizer { get; set; }
+    public static Func<IReadOnlyList<FileEntry>, Action<string, long>, CancellationToken, Task>? RemoteFolderSizer { get; set; }
+
+    // Tailles déjà calculées, pour tous les onglets et toute la séance (clé : chemin complet).
+    // Reprises tant que la date du dossier ne change pas ; date inconnue (sous-dossier mesuré par « du ») : notée au premier affichage.
+    private static readonly Dictionary<string, (DateTime? Date, long Bytes)> s_folderSizes = new(PathText.Comparer);
+    private const int FolderSizeMemory = 200_000;
 
     private CancellationTokenSource _folderCts = new();
-    // Tailles déjà calculées dans le dossier affiché (clé : chemin ; reprises si la date du dossier n'a pas changé).
-    private readonly Dictionary<string, (DateTime Date, long Bytes)> _folderSizes = new(PathText.Comparer);
-    private string _folderSizesPath = string.Empty;
+    private bool _folderJobRunning, _folderJobAgain;
+    private string _folderJobPath = string.Empty;
+    private readonly HashSet<string> _folderJobPending = new(PathText.Comparer);
     private static readonly TimeSpan SizeSortDelay = TimeSpan.FromMilliseconds(400);
     private bool _sizeSortPending;
 
-    /// <summary>Calcule en arrière-plan, un par un, la taille des dossiers affichés (annulé dès qu'on change de dossier).</summary>
+    /// <summary>
+    /// Calcule en arrière-plan, un par un, la taille des dossiers affichés. Annulé quand on change de dossier,
+    /// mais pas par une relecture du même dossier (rafraîchissement automatique) : un gros dossier irait sinon
+    /// recommencer à chaque fois sans jamais finir.
+    /// </summary>
     private void StartFolderSizes()
     {
-        _folderCts.Cancel();
-        _folderCts = new CancellationTokenSource();
-        if (!string.Equals(_folderSizesPath, CurrentPath, PathText.Comparison))
+        bool continuing = _folderJobRunning && string.Equals(_folderJobPath, CurrentPath, PathText.Comparison);
+        if (!continuing)
         {
-            _folderSizes.Clear();
-            _folderSizesPath = CurrentPath;
+            _folderCts.Cancel();
+            _folderCts = new CancellationTokenSource();
+            _folderJobRunning = false;
+            _folderJobPending.Clear();
         }
         var todo = new List<FileItemViewModel>();
         foreach (var it in Items)
@@ -147,20 +161,102 @@ public partial class FolderTabViewModel : ObservableObject, IDisposable
             if (KnownFolderSize(it.Entry) is { } known) it.ComputedSize = known;
             else todo.Add(it);
         }
-        if (todo.Count == 0 || !ComputeFolderSizes || IsInsideArchive) { UpdateSelectionInfo(); return; }
+        if (todo.Count == 0 || !ComputeFolderSizes || IsInsideArchive) { UpdateSelectionInfo(); ScheduleSummary(); return; }
+        if (continuing)
+        {
+            // Calcul en cours : les lignes relues reprennent leur « … » ; un dossier apparu entre-temps passera ensuite.
+            foreach (var it in todo)
+                if (_folderJobPending.Contains(it.FullPath)) it.IsComputingSize = true;
+                else _folderJobAgain = true;
+            ScheduleSummary();
+            return;
+        }
         var ct = _folderCts.Token;
-        _ = IsRemote ? RemoteFolderSizesAsync(todo, ct) : LocalFolderSizesAsync(todo, ct);
+        _folderJobRunning = true;
+        _folderJobAgain = false;
+        _folderJobPath = CurrentPath;
+        foreach (var t in todo) { _folderJobPending.Add(t.FullPath); t.IsComputingSize = true; } // « … » : en attente
+        _ = RunFolderSizesAsync(todo, ct);
+        ScheduleSummary();
     }
 
-    private void StoreFolderSize(FileItemViewModel item, long bytes)
+    private async Task RunFolderSizesAsync(List<FileItemViewModel> todo, CancellationToken ct)
     {
-        item.ComputedSize = bytes;
-        _folderSizes[item.FullPath] = (item.Entry.LastWriteTime, bytes);
-        ScheduleSizeSort();
+        try
+        {
+            if (IsRemote) await RemoteFolderSizesAsync(todo, ct);
+            else await LocalFolderSizesAsync(todo, ct);
+        }
+        finally
+        {
+            if (!ct.IsCancellationRequested)
+            {
+                _folderJobRunning = false;
+                foreach (var it in Items) if (_folderJobPending.Contains(it.FullPath)) it.IsComputingSize = false;
+                _folderJobPending.Clear();
+                UpdateSelectionInfo();
+                ScheduleSummary();
+                if (_folderJobAgain) StartFolderSizes();
+            }
+        }
     }
 
-    private long? KnownFolderSize(FileEntry entry) =>
-        _folderSizes.TryGetValue(entry.FullPath, out var known) && known.Date == entry.LastWriteTime ? known.Bytes : null;
+    /// <summary>Résultat d'une mesure : retenu pour toute la séance, et montré sur la ligne de ce dossier si elle est affichée.</summary>
+    private void StoreFolderSize(string path, DateTime? date, long bytes)
+    {
+        if (s_folderSizes.Count >= FolderSizeMemory) s_folderSizes.Clear();
+        s_folderSizes[path] = (date, bytes);
+        _folderJobPending.Remove(path);
+        foreach (var it in Items)
+        {
+            if (!it.IsDirectory || !PathText.Comparer.Equals(it.FullPath, path)) continue;
+            it.ComputedSize = bytes;
+            it.IsComputingSize = false;
+            s_folderSizes[path] = (it.Entry.LastWriteTime, bytes);
+        }
+        ScheduleSizeSort();
+        ScheduleSummary();
+    }
+
+    private void StoreFolderSize(FileItemViewModel item, long bytes) => StoreFolderSize(item.FullPath, item.Entry.LastWriteTime, bytes);
+
+    /// <summary>Ctrl+R : les tailles de ce dossier et de tout ce qu'il contient sont recalculées.</summary>
+    public void ForgetFolderSizes()
+    {
+        if (CurrentPath.Length == 0) return;
+        var prefix = CurrentPath.TrimEnd('/', '\\');
+        foreach (var key in s_folderSizes.Keys.Where(k => k.StartsWith(prefix, PathText.Comparison)).ToList()) s_folderSizes.Remove(key);
+        _folderCts.Cancel();
+        _folderJobRunning = false;
+        _folderJobPending.Clear();
+        foreach (var it in Items) { it.ComputedSize = null; it.IsComputingSize = false; }
+    }
+
+    private bool _summaryPending;
+
+    /// <summary>Total du bas de la liste : recalculé au plus toutes les 200 ms pendant les calculs de tailles.</summary>
+    private void ScheduleSummary()
+    {
+        if (_summaryPending) return;
+        _summaryPending = true;
+        DispatcherTimer.RunOnce(() =>
+        {
+            _summaryPending = false;
+            UpdateSummary();
+        }, TimeSpan.FromMilliseconds(200));
+    }
+
+    private static long? KnownFolderSize(FileEntry entry)
+    {
+        if (!s_folderSizes.TryGetValue(entry.FullPath, out var known)) return null;
+        if (known.Date is null)
+        {
+            // Mesuré avec son dossier parent : sa date est notée maintenant, pour voir ensuite s'il change.
+            s_folderSizes[entry.FullPath] = (entry.LastWriteTime, known.Bytes);
+            return known.Bytes;
+        }
+        return known.Date == entry.LastWriteTime ? known.Bytes : null;
+    }
 
     /// <summary>Tri par taille : les dossiers prennent leur place au fil des calculs, sans à-coup à chaque résultat.</summary>
     private void ScheduleSizeSort()
@@ -198,7 +294,6 @@ public partial class FolderTabViewModel : ObservableObject, IDisposable
         foreach (var it in todo)
         {
             if (ct.IsCancellationRequested) return;
-            it.IsComputingSize = true;
             try
             {
                 var r = await FolderSize.CalculateAsync(it.FullPath, ct);
@@ -206,36 +301,25 @@ public partial class FolderTabViewModel : ObservableObject, IDisposable
             }
             catch (OperationCanceledException) { return; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { /* dossier illisible : reste <DIR> */ }
-            finally { it.IsComputingSize = false; }
         }
-        UpdateSelectionInfo();
     }
 
     private async Task RemoteFolderSizesAsync(List<FileItemViewModel> todo, CancellationToken ct)
     {
         if (RemoteFolderSizer is null) return;
-        var byPath = todo.ToDictionary(t => t.FullPath, StringComparer.Ordinal);
-        foreach (var t in todo) t.IsComputingSize = true; // « … » : en attente
         try
         {
-            await RemoteFolderSizer(todo.Select(t => t.Entry).ToList(), (entry, bytes) => Dispatcher.UIThread.Post(() =>
+            await RemoteFolderSizer(todo.Select(t => t.Entry).ToList(), (path, bytes) => Dispatcher.UIThread.Post(() =>
             {
-                if (ct.IsCancellationRequested || !byPath.TryGetValue(entry.FullPath, out var it)) return;
-                StoreFolderSize(it, bytes);
-                it.IsComputingSize = false;
+                if (!ct.IsCancellationRequested) StoreFolderSize(path, null, bytes);
             }), ct);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* connexion perdue : les dossiers restent <DIR> */ }
-        finally
-        {
-            // Les résultats arrivent par Post : on remet l'état après eux.
-            Dispatcher.UIThread.Post(() =>
-            {
-                foreach (var t in todo) t.IsComputingSize = false;
-                UpdateSelectionInfo();
-            });
-        }
+        // Les résultats arrivent par Post : la fin du calcul passe après eux.
+        var done = new TaskCompletionSource();
+        Dispatcher.UIThread.Post(() => done.SetResult());
+        await done.Task;
     }
 
     /// <summary>Vrai : l'onglet montre des miniatures au lieu de la liste (Ctrl+Maj+F1). Chaque onglet a son mode.</summary>
@@ -263,6 +347,11 @@ public partial class FolderTabViewModel : ObservableObject, IDisposable
         if (IsInsideArchive)
         {
             ErrorOccurred?.Invoke(this, L.T("La vue à plat n'est pas disponible à l'intérieur d'une archive."));
+            return;
+        }
+        if (IsTrash || IsInTrashFolder)
+        {
+            ErrorOccurred?.Invoke(this, L.T("La vue à plat n'est pas disponible dans la corbeille."));
             return;
         }
         if (!IsFlat)
@@ -391,14 +480,21 @@ public partial class FolderTabViewModel : ObservableObject, IDisposable
     /// <summary>Réaffiche la liste (formats, couleurs ou police changés dans les Options).</summary>
     public void Rebuild() => ApplySort(CursorKey, fullReset: true);
 
-    /// <summary>Repère de la ligne sous le curseur : en vue à plat, deux fichiers peuvent porter le même nom.</summary>
-    private string? CursorKey => IsFlat ? CurrentItem?.FullPath : CurrentItem?.Name;
+    /// <summary>
+    /// Repère de la ligne sous le curseur : en vue à plat et dans la corbeille, deux éléments peuvent porter le même nom,
+    /// on les reconnaît donc par leur chemin complet.
+    /// </summary>
+    private bool KeyByPath => IsFlat || IsTrash;
+
+    private string? CursorKey => KeyOf(CurrentItem);
+
+    private string? KeyOf(FileItemViewModel? item) => KeyByPath ? item?.FullPath : item?.Name;
 
     private bool IsCursorKey(FileItemViewModel item, string key) =>
-        string.Equals(IsFlat ? item.FullPath : item.Name, key, PathText.Comparison);
+        string.Equals(KeyOf(item), key, PathText.Comparison);
 
     private FileItemViewModel MakeItem(FileEntry e) =>
-        new(e) { FolderText = IsFlat ? FlatListing.RelativeFolder(CurrentPath, e.FullPath) : string.Empty };
+        new(e) { FolderText = e.OriginalFolder ?? (IsFlat ? FlatListing.RelativeFolder(CurrentPath, e.FullPath) : string.Empty) };
 
     public ObservableCollection<FileItemViewModel> Items { get; } = [];
     public ObservableCollection<BreadcrumbSegment> Segments { get; } = [];
@@ -419,10 +515,27 @@ public partial class FolderTabViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(DisplayTitle))]
     private string _customName = string.Empty;
 
+    /// <summary>
+    /// Onglet de serveur montré dès le démarrage, en attente de sa connexion : « connexion… », ou « non connecté »
+    /// si le serveur n'a pas répondu (clic droit → Reconnecter). Vide : onglet ordinaire.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsWaiting))]
+    private string _waitingText = string.Empty;
+    public bool IsWaiting => WaitingText.Length > 0;
+
+    /// <summary>Met l'onglet en attente de son serveur ; le message s'affiche aussi en bas du panneau.</summary>
+    public void SetWaiting(string pill, string summary)
+    {
+        WaitingText = pill;
+        Summary = summary;
+    }
+
     /// <summary>Dossier de l'onglet verrouillé.</summary>
     public string LockedPath { get; private set; } = string.Empty;
     public bool IsLocked => LockMode != TwinPanel.Core.Settings.TabLock.None;
-    public string DisplayTitle => CustomName.Length > 0 ? CustomName : Title;
+    /// <summary>Verrouillé : le nom reste celui du dossier verrouillé, même si l'onglet affiche un autre dossier.</summary>
+    public string DisplayTitle => TwinPanel.Core.Navigation.TabTitle.Display(CustomName, LockMode, LockedPath, Title);
     public string LockTooltip => LockMode switch
     {
         TwinPanel.Core.Settings.TabLock.Locked => L.F("Onglet verrouillé sur {0} (aller ailleurs ouvre un nouvel onglet)", LockedPath),
@@ -438,6 +551,7 @@ public partial class FolderTabViewModel : ObservableObject, IDisposable
         LockedPath = mode == TwinPanel.Core.Settings.TabLock.None ? string.Empty : path ?? CurrentPath;
         LockMode = mode;
         OnPropertyChanged(nameof(LockTooltip));
+        OnPropertyChanged(nameof(DisplayTitle));
     }
 
     /// <summary>withView : retient aussi le mode d'affichage (jeux d'onglets ; au démarrage, les onglets rouvrent en liste normale).</summary>
@@ -460,6 +574,12 @@ public partial class FolderTabViewModel : ObservableObject, IDisposable
 
     /// <summary>Vrai si l'onglet affiche un dossier sur un serveur (sftp://, ftp://…).</summary>
     public bool IsRemote => TwinPanel.Core.Remote.PanelRemotePath.TryParse(CurrentPath, out _);
+
+    /// <summary>Vrai si l'onglet affiche la corbeille (éléments supprimés, sous leur vrai nom).</summary>
+    public bool IsTrash => TwinPanel.Core.Trash.RecycleBin.IsPanelPath(CurrentPath);
+
+    /// <summary>Vrai si l'onglet affiche l'intérieur d'un dossier supprimé (lecture seule : voir, copier ailleurs).</summary>
+    public bool IsInTrashFolder => TwinPanel.Core.Trash.RecycleBin.ItemRootOf(CurrentPath) is not null;
 
     /// <summary>Éléments sur lesquels agir : les marqués, sinon l'élément sous le curseur ; jamais "..".</summary>
     public IReadOnlyList<FileEntry> TargetEntries
@@ -503,12 +623,68 @@ public partial class FolderTabViewModel : ObservableObject, IDisposable
 
     private const int PollSlowdown = 10;
 
+    /// <summary>Copie / déplacement : met le curseur sur le premier des éléments transférés encore affichés (panneau d'origine).</summary>
+    public void PointAt(IEnumerable<string> names)
+    {
+        var name = TwinPanel.Core.Navigation.TransferCursor.FirstArrived(Items.Select(i => i.Name), names, IsRemote);
+        if (name is not null && Items.FirstOrDefault(i => i.Name == name) is { } item) CurrentItem = item;
+    }
+
+    /// <summary>Fin d'une copie / d'un déplacement vers ce dossier : relu, curseur sur le premier élément arrivé.</summary>
+    public async Task RevealArrivedAsync(IReadOnlyList<string> names)
+    {
+        if (CurrentPath.Length == 0 || IsFlat) return;
+        // Une autre relecture (surveillance du dossier) peut finir après celle-ci : elle pointera aussi les arrivés.
+        _arrived = names;
+        _arrivedUntil = DateTime.UtcNow.AddSeconds(3);
+        await LoadAsync(CurrentPath, CurrentItem?.Name, recordHistory: false, quiet: true);
+        // Pas encore posé par une relecture (dossier déjà à jour, relecture dépassée) : on le pose maintenant.
+        if (_arrived is not null && DateTime.UtcNow <= _arrivedUntil)
+        {
+            PointAt(names);
+            HighlightArrived(names);
+        }
+    }
+
+    private IDisposable? _arrivedTimer;
+
+    /// <summary>Tous les éléments arrivés sont mis en valeur (pas marqués) ; ça s'efface après 5 s ou au premier clic.</summary>
+    private void HighlightArrived(IEnumerable<string> names)
+    {
+        var set = new HashSet<string>(names, IsRemote ? StringComparer.Ordinal : PathText.Comparer);
+        foreach (var item in Items) item.IsJustArrived = set.Contains(item.Name);
+        _arrivedTimer?.Dispose();
+        _arrivedTimer = DispatcherTimer.RunOnce(ClearArrivedHighlight, TimeSpan.FromSeconds(5));
+    }
+
+    public void ClearArrivedHighlight()
+    {
+        _arrivedTimer?.Dispose();
+        _arrivedTimer = null;
+        foreach (var item in Items) item.IsJustArrived = false;
+    }
+
+    private IReadOnlyList<string>? _arrived;
+    private DateTime _arrivedUntil;
+
+    /// <summary>Vrai juste avant que le curseur soit posé en arrivant dans un dossier : la liste le montre au milieu (lu et remis à faux par la vue).</summary>
+    public bool CenterOnCursor { get; set; }
+
     public async Task RefreshAsync()
     {
         if (CurrentPath.Length == 0) return;
         if (IsFlat) { _ = ScanFlatAsync(CurrentItem?.FullPath); return; }
-        if (await LoadAsync(CurrentPath, CurrentItem?.Name, recordHistory: false, quiet: true)) return;
-        if (IsRemote) return; // serveur : le message d'erreur a déjà été donné à la navigation
+        int started = _loadVersion;
+        if (await LoadAsync(CurrentPath, CursorKey, recordHistory: false, quiet: true)) return;
+        if (IsRemote || IsTrash) return; // serveur : le message d'erreur a déjà été donné à la navigation
+        // Relecture dépassée par une autre (fin d'une copie, surveillance du dossier) : le dossier est toujours là.
+        if (_loadVersion > started + 1 || Directory.Exists(CurrentPath)) return;
+        if (IsInTrashFolder)
+        {
+            // Dossier restauré ou supprimé définitivement pendant qu'on le regardait : retour à la corbeille.
+            await NavigateAsync(TwinPanel.Core.Trash.RecycleBin.PanelPath);
+            return;
+        }
 
         // Le dossier a disparu : on remonte jusqu'au premier parent existant.
         var dir = new DirectoryInfo(CurrentPath).Parent;
@@ -519,19 +695,27 @@ public partial class FolderTabViewModel : ObservableObject, IDisposable
     public async Task GoUpAsync()
     {
         if (CurrentPath.Length == 0) return;
+        // Dossier supprimé : son parent est la corbeille, pas le dossier interne de Windows ou du bureau.
+        if (TwinPanel.Core.Trash.RecycleBin.ItemRootOf(CurrentPath) is { } trashed
+            && string.Equals(trashed, CurrentPath.TrimEnd('/', '\\'), StringComparison.Ordinal))
+        {
+            await NavigateAsync(TwinPanel.Core.Trash.RecycleBin.PanelPath, selectName: trashed); // dans la corbeille, le curseur suit le chemin complet
+            return;
+        }
         if (_sources.Resolve(CurrentPath).GetParent(CurrentPath) is { } parent)
             await NavigateAsync(parent, selectName: Path.GetFileName(CurrentPath));
     }
 
     public async Task GoBackAsync()
     {
-        if (_history.Back() is { } p && !await LoadAsync(p, null, recordHistory: false)) _history.Undo(wasBack: true);
+        // Le curseur revient sur l'élément qu'on avait laissé (souvent le dossier dans lequel on était entré).
+        if (_history.Back() is { } p && !await LoadAsync(p, _history.CursorFor(p, CurrentPath), recordHistory: false)) _history.Undo(wasBack: true);
         UpdateHistoryFlags();
     }
 
     public async Task GoForwardAsync()
     {
-        if (_history.Forward() is { } p && !await LoadAsync(p, null, recordHistory: false)) _history.Undo(wasBack: false);
+        if (_history.Forward() is { } p && !await LoadAsync(p, _history.CursorFor(p, CurrentPath), recordHistory: false)) _history.Undo(wasBack: false);
         UpdateHistoryFlags();
     }
 
@@ -542,6 +726,10 @@ public partial class FolderTabViewModel : ObservableObject, IDisposable
         {
             case null: return;
             case { IsParentLink: true }: await GoUpAsync(); break;
+            case { } t when IsTrash || (IsInTrashFolder && !t.IsDirectory):
+                // Corbeille et dossier supprimé : rien n'est lancé ni modifié, un fichier est seulement montré (F3).
+                if (TrashOpener is not null) await TrashOpener(t.Entry);
+                break;
             case { IsDirectory: true } d: await NavigateAsync(d.FullPath); break;
             case { } f when IsRemote && OpenArchivesWithEnter && TwinPanel.Core.Archives.ArchivePath.IsArchiveFile(f.Name) && RemoteArchiveOpener is not null:
                 await RemoteArchiveOpener(f.Entry);
@@ -651,6 +839,7 @@ public partial class FolderTabViewModel : ObservableObject, IDisposable
         {
             item.IsComputingSize = false;
             UpdateSelectionInfo();
+            ScheduleSummary();
         }
     }
 
@@ -735,6 +924,8 @@ public partial class FolderTabViewModel : ObservableObject, IDisposable
                 // Changement de dossier : on arrête les calculs de taille en cours.
                 _sizeCts.Cancel();
                 _sizeCts = new CancellationTokenSource();
+                // Pour Précédent / Suivant : l'élément sous le curseur dans le dossier qu'on quitte.
+                if (!IsFlat && CurrentPath.Length > 0) _history.RememberCursor(CurrentPath, CursorKey);
                 if (IsFlat) LeaveFlat();
             }
             _rawEntries = entries;
@@ -775,6 +966,8 @@ public partial class FolderTabViewModel : ObservableObject, IDisposable
         // Nom sous le curseur AVANT la mise à jour : quand la ligne courante est remplacée (fichier modifié),
         // la grille déplace sa sélection sur la ligne suivante ; on remet le curseur au bon endroit ensuite.
         keepName ??= CursorKey;
+        int oldIndex = CurrentItem is null ? -1 : Items.IndexOf(CurrentItem);
+        List<string> oldKeys = fullReset ? [] : [.. Items.Select(i => KeyOf(i)!)];
 
         if (fullReset)
         {
@@ -799,9 +992,33 @@ public partial class FolderTabViewModel : ObservableObject, IDisposable
         StartFolderSizes();
         StartShellIcons();
         var keep = keepName is null ? null : Items.FirstOrDefault(e => IsCursorKey(e, keepName));
+        // Fin d'une copie / d'un déplacement vers ce dossier : le curseur va sur le premier élément arrivé.
+        if (_arrived is { } arrived)
+        {
+            if (DateTime.UtcNow > _arrivedUntil) _arrived = null;
+            else if (!fullReset && TwinPanel.Core.Navigation.TransferCursor.FirstArrived(Items.Select(i => i.Name), arrived, IsRemote) is { } first)
+            {
+                keep = Items.First(i => i.Name == first);
+                HighlightArrived(arrived);
+                _arrived = null;
+            }
+        }
+        // Arrivée dans un dossier sur un élément précis (Précédent, dossier parent…) : la vue le montre au milieu.
+        CenterOnCursor = fullReset && keep is not null;
+        // Même dossier relu, la ligne du curseur a disparu (déplacée, supprimée) : le curseur reste à sa place,
+        // sur la ligne qui la suivait, au lieu de remonter en haut de la liste.
+        if (keep is null && !fullReset && oldIndex >= 0)
+        {
+            // Plusieurs lignes ont pu partir ensemble : on prend la première ligne restante après le curseur.
+            var present = new Dictionary<string, FileItemViewModel>();
+            foreach (var i in Items) present.TryAdd(KeyOf(i)!, i);
+            if (TwinPanel.Core.Navigation.TransferCursor.NextRemaining(oldKeys, oldIndex, present.ContainsKey) is { } next)
+                keep = present[next];
+        }
         if (fullReset || CurrentItem is null || !Items.Contains(CurrentItem)
             || (keep is not null && !ReferenceEquals(CurrentItem, keep)))
             CurrentItem = keep ?? Items.FirstOrDefault();
+        CenterOnCursor = false; // lu par la vue pendant le changement de curseur, pas au-delà
         if (keepView) ListUpdated?.Invoke();
     }
 
@@ -879,27 +1096,27 @@ public partial class FolderTabViewModel : ObservableObject, IDisposable
     {
         int files = 0, dirs = 0;
         long size = 0;
+        bool computing = false;
         foreach (var e in Items)
         {
             if (e.IsParentLink) continue;
-            if (e.IsDirectory) dirs++;
+            if (e.IsDirectory)
+            {
+                dirs++;
+                // Taille des dossiers déjà calculée (automatique ou à la demande) : comptée dans le total.
+                size += e.ComputedSize ?? 0;
+                computing |= e.IsComputingSize;
+            }
             else { files++; size += e.Entry.Size; }
         }
+        var total = FileEntry.FormatSize(size) + (computing ? " …" : string.Empty);
         Summary = IsFlat
-            ? L.F("{0:N0} fichier(s) — {1}{2}", files, FileEntry.FormatSize(size), _flatNote)
-            : L.F("{0} dossier(s), {1} fichier(s) — {2}", dirs, files, FileEntry.FormatSize(size));
+            ? L.F("{0:N0} fichier(s) — {1}{2}", files, total, _flatNote)
+            : L.F("{0} dossier(s), {1} fichier(s) — {2}", dirs, files, total);
     }
 
     /// <summary>Titre de l'onglet : nom du dossier ; disque du PC : lettre devant (« C: Documents », « C: » à la racine).</summary>
-    public static string MakeTitle(string path)
-    {
-        var trimmed = path.TrimEnd('\\', '/');
-        var name = Path.GetFileName(trimmed);
-        if (string.IsNullOrEmpty(name)) return trimmed;
-        bool driveLetter = trimmed.Length >= 2 && trimmed[1] == ':' && char.IsAsciiLetter(trimmed[0])
-                           && (trimmed.Length == 2 || trimmed[2] is '\\' or '/');
-        return driveLetter ? $"{char.ToUpperInvariant(trimmed[0])}: {name}" : name;
-    }
+    public static string MakeTitle(string path) => TwinPanel.Core.Navigation.TabTitle.FromPath(path);
 
     private void DisposeWatcher()
     {

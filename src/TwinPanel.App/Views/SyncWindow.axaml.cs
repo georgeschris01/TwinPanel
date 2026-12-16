@@ -1,5 +1,5 @@
 // TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-// Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
+// Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
 using Avalonia.Controls;
 using TwinPanel.App.ViewModels;
 
@@ -16,6 +16,10 @@ public partial class SyncWindow : Window
             if (DataContext is SyncViewModel vm) Close(vm.BuildRequest());
         };
         CloseButton.Click += (_, _) => Close(null);
+        PathField.Attach(LeftBox);
+        PathField.Attach(RightBox);
+        LeftBrowse.Click += async (_, _) => await PathField.BrowseAsync(LeftBox, L.T("Dossier de gauche"));
+        RightBrowse.Click += async (_, _) => await PathField.BrowseAsync(RightBox, L.T("Dossier de droite"));
         Closing += (_, _) => (DataContext as SyncViewModel)?.Cancel();
     }
 }

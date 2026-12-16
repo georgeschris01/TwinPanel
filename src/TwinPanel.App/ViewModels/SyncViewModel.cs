@@ -1,5 +1,5 @@
 // TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-// Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
+// Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -113,7 +113,20 @@ public partial class SyncViewModel(string left, string right, TwinPanel.Core.Rem
         CompareContent = value.CompareContent;
         IgnoreDate = value.IgnoreDate;
         Direction = Directions.First(d => d.Value == value.Direction);
+        AutoSync = value.Auto;
+        IntervalMinutes = Math.Clamp(value.IntervalMinutes, 1, 1440);
         ClearResults();
+    }
+
+    /// <summary>Synchronisation automatique de ce profil (gardée avec « Enregistrer… »).</summary>
+    [ObservableProperty] private bool _autoSync;
+    [ObservableProperty] private decimal _intervalMinutes = 15;
+
+    partial void OnAutoSyncChanged(bool value)
+    {
+        if (_keepResults || SelectedProfile?.Auto == value) return;
+        Status = value ? L.T("Synchronisation automatique : clique sur « Enregistrer… » pour la mettre en route.")
+                       : L.T("Clique sur « Enregistrer… » pour arrêter la synchronisation automatique de ce profil.");
     }
 
     [RelayCommand]
@@ -134,8 +147,12 @@ public partial class SyncViewModel(string left, string right, TwinPanel.Core.Rem
         {
             Name = name, Left = storedLeft, Right = storedRight, NameMask = NameMask, Recursive = Recursive,
             CompareContent = CompareContent, IgnoreDate = IgnoreDate, Direction = Direction.Value,
+            Auto = AutoSync, IntervalMinutes = (int)Math.Clamp(IntervalMinutes, 1, 1440),
         };
-        if (TryChangeProfiles(() => profiles.Store.Put(profile))) ShowProfiles(profile);
+        if (!TryChangeProfiles(() => profiles.Store.Put(profile))) return;
+        ShowProfiles(profile);
+        if (profile.Auto)
+            Status = L.F("Profil « {0} » enregistré : il se synchronise maintenant tout seul tant que TwinPanel est ouvert (indicateur « Synchro auto » en haut).", profile.Name);
     }
 
     [RelayCommand(CanExecute = nameof(HasSelectedProfile))]

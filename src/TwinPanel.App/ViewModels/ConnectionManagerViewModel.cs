@@ -1,5 +1,5 @@
 // TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-// Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
+// Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using Avalonia.Media;
@@ -111,6 +111,7 @@ public partial class ConnectionManagerViewModel : ObservableObject
     [ObservableProperty] private TrustedCertificate? _selectedCertificate;
     [ObservableProperty] private string _vaultStatus = string.Empty;
     [ObservableProperty] private bool _hasMaster;
+    [ObservableProperty] private string _recoveryStatus = string.Empty;
     [ObservableProperty] private decimal? _autoLockMinutes;
 
     // Identité en cours de modification (onglet Trousseau)
@@ -762,7 +763,10 @@ public partial class ConnectionManagerViewModel : ObservableObject
         var v = _store.Vault;
         HasMaster = v.HasMasterPassword;
         AutoLockMinutes = v.AutoLockMinutes;
-        VaultStatus = OperatingSystem.IsLinux() ? LinuxVaultStatus(v)
+        RecoveryStatus = !v.HasMasterPassword ? string.Empty
+            : v.HasRecoveryCode ? L.T("Code de secours : créé. Il permet de choisir un nouveau mot de passe maître si tu l'oublies.")
+            : L.T("Aucun code de secours : si tu oublies ton mot de passe maître, les secrets seront perdus. Crée-en un.");
+        VaultStatus = OperatingSystem.IsLinux() || TwinPanel.Core.Settings.AppPaths.IsPortable ? LinuxVaultStatus(v)
             : !v.HasMasterPassword
                 ? L.T("Les secrets sont chiffrés par Windows (DPAPI) : seul ton compte Windows, sur ce PC, peut les lire. Aucun mot de passe maître.")
                 : v.IsUnlocked
@@ -775,7 +779,9 @@ public partial class ConnectionManagerViewModel : ObservableObject
         if (!v.HasMasterPassword)
             return v.CanWorkWithoutMaster
                 ? L.T("Les secrets sont chiffrés avec une clé gardée dans le trousseau de Linux : seul ton compte peut les lire. Aucun mot de passe maître.")
-                : L.T("Aucun trousseau n'est disponible sur ce système : choisis un mot de passe maître pour pouvoir enregistrer des secrets.");
+                : TwinPanel.Core.Settings.AppPaths.IsPortable
+                    ? L.T("Version portable : choisis un mot de passe maître pour pouvoir enregistrer des secrets. Ils s'ouvriront ainsi sur n'importe quel PC.")
+                    : L.T("Aucun trousseau n'est disponible sur ce système : choisis un mot de passe maître pour pouvoir enregistrer des secrets.");
         if (v.UsesAccountProtection)
             return v.IsUnlocked
                 ? L.T("Double protection : trousseau de Linux + mot de passe maître (AES-256-GCM, PBKDF2 600 000 tours). Le coffre est ouvert.")
@@ -793,17 +799,26 @@ public partial class ConnectionManagerViewModel : ObservableObject
     [RelayCommand]
     private async Task SetMasterPassword()
     {
-        if (_store.Vault.HasMasterPassword && !_store.Vault.IsUnlocked && !await _prompts.UnlockVaultAsync(_store.Vault)) return;
-        var first = await _prompts.AskSecretAsync(new SecretRequest(L.T("Mot de passe maître"),
-            L.T("Nouveau mot de passe maître (au moins 8 caractères). ATTENTION : s'il est oublié, les mots de passe enregistrés seront perdus."), false));
-        if (first is null) return;
-        if (first.Value.Length < 8) { Message = L.T("Le mot de passe maître doit avoir au moins 8 caractères."); return; }
-        var second = await _prompts.AskSecretAsync(new SecretRequest(L.T("Mot de passe maître"), L.T("Retape-le pour confirmer :"), false));
-        if (second is null) return;
-        if (second.Value != first.Value) { Message = L.T("Les deux mots de passe ne sont pas identiques."); return; }
         IsBusy = true;
-        try { await Task.Run(() => _store.Vault.SetMasterPassword(first.Value)); Message = L.T("Mot de passe maître enregistré."); }
+        try { if (await new VaultActions(_store.Vault).ChangeMasterAsync() is { } done) Message = done; }
         finally { IsBusy = false; RefreshVault(); }
+    }
+
+    /// <summary>Nouveau code de secours (l'ancien ne marche plus).</summary>
+    [RelayCommand]
+    private async Task CreateRecoveryCode()
+    {
+        if (await new VaultActions(_store.Vault).CreateRecoveryCodeAsync() is { } done) Message = done;
+        RefreshVault();
+    }
+
+    /// <summary>Mot de passe maître oublié : code de secours, sinon tout effacer.</summary>
+    [RelayCommand]
+    private async Task ForgotMasterPassword()
+    {
+        await new VaultActions(_store.Vault).ForgotAsync();
+        RefreshVault();
+        RefreshAll();
     }
 
     [RelayCommand]
@@ -812,7 +827,9 @@ public partial class ConnectionManagerViewModel : ObservableObject
         if (!_store.Vault.HasMasterPassword) return;
         if (!_store.Vault.CanWorkWithoutMaster)
         {
-            await _dialogs.ShowErrorAsync(L.T("Retirer le mot de passe maître"), L.T("Sur ce système, le mot de passe maître est obligatoire."));
+            await _dialogs.ShowErrorAsync(L.T("Retirer le mot de passe maître"), TwinPanel.Core.Settings.AppPaths.IsPortable
+                ? L.T("Dans la version portable, le mot de passe maître est obligatoire : c'est lui qui protège les secrets, sur n'importe quel PC.")
+                : L.T("Sur ce système, le mot de passe maître est obligatoire."));
             return;
         }
         var question = OperatingSystem.IsLinux()

@@ -1,5 +1,5 @@
 // TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-// Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
+// Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
 using CommunityToolkit.Mvvm.Input;
 using TwinPanel.Core.Remote;
 using TwinPanel.Core.Settings;
@@ -28,7 +28,8 @@ public partial class MainWindowViewModel
 
     private TerminalCommandsViewModel CreateTerminalCommands()
     {
-        var commands = new TerminalCommandsViewModel(Terminal, _dialogs, () => _settings.Terminal, SaveTerminalCommands, text => StatusMessage = text);
+        var commands = new TerminalCommandsViewModel(Terminal, _dialogs, () => _settings.Terminal, SaveTerminalCommands, text => StatusMessage = text,
+            () => _connections?.Vault, vault => _prompts?.UnlockVaultAsync(vault) ?? Task.FromResult(false));
         commands.Refresh();
         return commands;
     }
@@ -143,6 +144,37 @@ public partial class MainWindowViewModel
         finally { tab.IsRestarting = false; }
     }
 
+    /// <summary>La croix d'un onglet : un terminal épinglé demande confirmation.</summary>
+    [RelayCommand]
+    private async Task CloseTerminal(TerminalTabViewModel? tab)
+    {
+        if (tab is null) return;
+        if (tab.IsPinned && !await _dialogs.ConfirmAsync("Terminal", L.F("L'onglet « {0} » est épinglé. Le fermer quand même ?", tab.Title))) return;
+        Terminal.CloseTab(tab);
+    }
+
+    /// <summary>Clic droit ou double-clic sur un onglet : son nom, gardé aussi au prochain démarrage.</summary>
+    public async Task RenameTerminalAsync(TerminalTabViewModel tab)
+    {
+        var name = await _dialogs.PromptAsync(L.T("Renommer l'onglet"), L.T("Nom de l'onglet (vide : nom automatique) :"), tab.Title);
+        if (name is not null) tab.CustomName = TerminalTabRules.CustomName(name, tab.AutomaticTitle);
+        if (Terminal.Tabs.Contains(tab)) Terminal.RequestFocus();
+    }
+
+    /// <summary>Un terminal qui n'a pas pu démarrer : un onglet neuf se ferme, un onglet épinglé reste pour être relancé.</summary>
+    private void DropFailedTerminal(TerminalTabViewModel tab)
+    {
+        if (tab.Session is null && !tab.IsPinned) Terminal.CloseTab(tab);
+    }
+
+    /// <summary>Reprend le nom et l'épingle de la dernière fois, avant de démarrer : un échec ne doit pas perdre un onglet épinglé.</summary>
+    private static void ApplySaved(TerminalTabViewModel tab, SavedTerminalTab? saved)
+    {
+        if (saved is null) return;
+        tab.CustomName = saved.CustomName;
+        tab.IsPinned = saved.Pinned;
+    }
+
     /// <summary>Deux terminaux côte à côte ; s'il n'y en a qu'un, le second est sa copie.</summary>
     [RelayCommand]
     private async Task ToggleTerminalSplit()
@@ -184,20 +216,35 @@ public partial class MainWindowViewModel
     }
 
     /// <summary>Rend l'onglet ouvert, ou null si le terminal n'a pas pu démarrer.</summary>
-    private async Task<TerminalTabViewModel?> OpenLocalTerminalAsync(TerminalShell shell, string directory, TerminalFamily? family = null)
+    private async Task<TerminalTabViewModel?> OpenLocalTerminalAsync(TerminalShell shell, string directory, TerminalFamily? family = null, SavedTerminalTab? restored = null)
     {
         family ??= new TerminalFamily();
         ApplyTerminalSettings();
         var tab = Terminal.Add(Path.GetFileName(directory.TrimEnd(Path.DirectorySeparatorChar)) is { Length: > 0 } name ? name : directory);
         tab.CopyNumber = family.Next();
-        tab.Saved = new SavedTerminalTab { Shell = shell, Directory = directory };
-        tab.Reopen = () => OpenLocalTerminalAsync(shell, directory, family);
-        tab.Restart = () => StartLocalTerminalAsync(tab, shell, directory);
+        // Le dossier de départ reste connu, même quand on rouvre dans le dernier dossier.
+        var start = restored is { Directory.Length: > 0 } ? restored.Directory : directory;
+        var saved = tab.Saved = new SavedTerminalTab { Shell = shell, Directory = start, CurrentDirectory = directory };
+        tab.Reopen = async () => await OpenLocalTerminalAsync(shell, await LastFolderAsync(tab, saved), family);
+        tab.Restart = async () =>
+        {
+            saved.CurrentDirectory = await LastFolderAsync(tab, saved);
+            await StartLocalTerminalAsync(tab, shell, saved.CurrentDirectory);
+        };
+        ApplySaved(tab, restored);
         await StartLocalTerminalAsync(tab, shell, directory);
-        return tab.Session is null ? null : tab;
+        return Terminal.Tabs.Contains(tab) ? tab : null;
     }
 
-    /// <summary>Un échec ferme l'onglet s'il est neuf ; sinon il garde son écran.</summary>
+    /// <summary>Le dossier où se trouve ce terminal, sinon son dossier de départ. Un disque réseau absent peut répondre lentement : hors du fil de l'interface.</summary>
+    private static Task<string> LastFolderAsync(TerminalTabViewModel tab, SavedTerminalTab saved)
+    {
+        var current = tab.Session?.CurrentDirectory;
+        return Task.Run(() => TerminalTabRules.StartFolder(Directory.Exists, current, saved.CurrentDirectory, saved.Directory,
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
+    }
+
+    /// <summary>Un échec ferme l'onglet s'il est neuf et pas épinglé ; sinon il garde son écran.</summary>
     private async Task StartLocalTerminalAsync(TerminalTabViewModel tab, TerminalShell shell, string directory)
     {
         var chosen = new TerminalSettings { IntegratedShell = shell, IntegratedShellPath = _settings.Terminal.IntegratedShellPath };
@@ -207,13 +254,13 @@ public partial class MainWindowViewModel
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or DllNotFoundException or EntryPointNotFoundException or PlatformNotSupportedException)
         {
-            if (tab.Session is null) Terminal.CloseTab(tab);
+            DropFailedTerminal(tab);
             await _dialogs.ShowErrorAsync("Terminal", L.F("Le terminal n'a pas pu démarrer : {0}", ex.Message));
         }
     }
 
     /// <summary>Rend l'onglet ouvert, ou null si la connexion a échoué ou a été annulée.</summary>
-    private async Task<TerminalTabViewModel?> OpenServerTerminalAsync(ConnectionProfile profile, string? directory, TerminalFamily? family = null)
+    private async Task<TerminalTabViewModel?> OpenServerTerminalAsync(ConnectionProfile profile, string? directory, TerminalFamily? family = null, SavedTerminalTab? restored = null)
     {
         family ??= new TerminalFamily();
         ApplyTerminalSettings();
@@ -230,6 +277,7 @@ public partial class MainWindowViewModel
         tab.Saved = new SavedTerminalTab { ServerId = profile.Id, ServerDirectory = directory };
         tab.Reopen = () => OpenServerTerminalAsync(profile, directory, family);
         tab.Restart = () => StartServerTerminalAsync(tab, profile, directory);
+        ApplySaved(tab, restored);
         _terminalCommands?.Refresh();
         await StartServerTerminalAsync(tab, profile, directory);
         return Terminal.Tabs.Contains(tab) ? tab : null;
@@ -251,8 +299,10 @@ public partial class MainWindowViewModel
                 if (tab.Saved is { } s)
                     saved.Tabs.Add(new SavedTerminalTab
                     {
-                        Shell = s.Shell, Directory = s.Directory, ServerId = s.ServerId, ServerDirectory = s.ServerDirectory,
-                        Right = right, Shown = tab == shown,
+                        Shell = s.Shell, Directory = s.Directory,
+                        CurrentDirectory = s.ServerId is null ? tab.Session?.CurrentDirectory ?? s.CurrentDirectory : string.Empty,
+                        ServerId = s.ServerId, ServerDirectory = s.ServerDirectory,
+                        Right = right, Shown = tab == shown, CustomName = tab.CustomName, Pinned = tab.IsPinned,
                     });
         return saved.Tabs.Count == 0 ? null : saved;
     }
@@ -264,7 +314,11 @@ public partial class MainWindowViewModel
         if (saved is null || !IsTerminalEnabled) return;
         var tabs = saved.Restorable(id => _connections?.FindProfile(id) is not null);
         var mode = _settings.Startup.TerminalTabs;
-        if (tabs.Count == 0 || mode == RemoteTabsRestore.Never) return;
+        if (tabs.Count == 0 || mode == RemoteTabsRestore.Never)
+        {
+            _pendingTerminals = null; // rien à rouvrir, ou « Ne jamais rouvrir » : comme avant
+            return;
+        }
         if (mode == RemoteTabsRestore.Ask)
         {
             int servers = tabs.Count(t => t.ServerId is not null);
@@ -272,21 +326,21 @@ public partial class MainWindowViewModel
             if (servers > 0) message += "\n" + L.F("Dont {0} sur un serveur : il faudra se reconnecter.", servers);
             var choice = await _dialogs.ChooseAsync<int>(L.T("Terminaux"), message,
                 (L.T("Rouvrir"), 1), (L.T("Toujours rouvrir"), 2), (L.T("Ne jamais rouvrir"), 3), (L.T("Pas cette fois"), null));
-            if (choice is null)
-            {
-                _pendingTerminals = saved;
-                return;
-            }
+            if (choice is null) return; // « Pas cette fois » : gardés de côté (_pendingTerminals)
             if (choice is 2 or 3)
             {
                 // Le choix est retenu (modifiable dans Options → Démarrage).
                 _settings.Startup.TerminalTabs = choice == 2 ? RemoteTabsRestore.Always : RemoteTabsRestore.Never;
                 try { _store.Save(_settings); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-                if (choice == 3) return;
+                if (choice == 3)
+                {
+                    _pendingTerminals = null;
+                    return;
+                }
             }
         }
 
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        _pendingTerminals = null; // rouverts maintenant : ce qui est ouvert sera enregistré
         var reopened = new List<(SavedTerminalTab Saved, TerminalTabViewModel Tab)>();
         foreach (var right in new[] { false, true })
         {
@@ -300,9 +354,14 @@ public partial class MainWindowViewModel
                 {
                     if (_connections?.FindProfile(id) is not { } profile) continue;
                     StatusMessage = L.F("Reconnexion à {0}…", profile.Name);
-                    tab = await OpenServerTerminalAsync(profile, t.ServerDirectory);
+                    tab = await OpenServerTerminalAsync(profile, t.ServerDirectory, restored: t);
                 }
-                else tab = await OpenLocalTerminalAsync(t.Shell, Directory.Exists(t.Directory) ? t.Directory : home);
+                else
+                {
+                    var folder = await Task.Run(() => TerminalTabRules.StartFolder(Directory.Exists, t.CurrentDirectory, t.Directory,
+                        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
+                    tab = await OpenLocalTerminalAsync(t.Shell, folder, restored: t);
+                }
                 if (tab is not null) reopened.Add((t, tab));
             }
         }
@@ -318,7 +377,7 @@ public partial class MainWindowViewModel
         StatusMessage = L.F("{0} terminal(aux) rouvert(s).", Terminal.Tabs.Count);
     }
 
-    /// <summary>Un échec ferme l'onglet s'il est neuf ; sinon il garde son écran.</summary>
+    /// <summary>Un échec ferme l'onglet s'il est neuf et pas épinglé ; sinon il garde son écran.</summary>
     private async Task StartServerTerminalAsync(TerminalTabViewModel tab, ConnectionProfile profile, string? directory)
     {
         if (_remote is not { } remote) return;
@@ -329,7 +388,7 @@ public partial class MainWindowViewModel
             var session = await Task.Run(() => remote.ConnectAsync(profile, _connections, _prompts!, cancellation), cancellation);
             if (session is null)
             {
-                if (tab.Session is null) Terminal.CloseTab(tab);
+                DropFailedTerminal(tab);
                 return;
             }
             var connection = await session.OpenTerminalAsync(Terminal.Columns, Terminal.Rows, directory, cancellation);
@@ -342,11 +401,11 @@ public partial class MainWindowViewModel
         }
         catch (OperationCanceledException)
         {
-            if (tab.Session is null) Terminal.CloseTab(tab);
+            DropFailedTerminal(tab);
         }
         catch (Exception ex) when (ex is RemoteException or IOException or InvalidOperationException or UnauthorizedAccessException)
         {
-            if (tab.Session is null) Terminal.CloseTab(tab);
+            DropFailedTerminal(tab);
             await _dialogs.ShowErrorAsync("Terminal", ex.Message);
         }
     }

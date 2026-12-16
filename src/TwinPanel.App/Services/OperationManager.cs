@@ -1,5 +1,5 @@
 // TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-// Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
+// Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using Avalonia.Threading;
@@ -52,8 +52,13 @@ public sealed partial class OperationManager : ObservableObject
         set { foreach (var next in _gate.SetLimit(value)) _ = RunAsync(next); }
     }
 
+    /// <summary>Journal des opérations : chaque opération qui a sa ligne y est notée au départ et à la fin.</summary>
+    public TwinPanel.Core.Journal.OperationJournal? Journal { get; set; }
+
     public void Start(OperationJobViewModel job)
     {
+        if (job.Journal is { } entry) Journal?.Begin(entry);
+        TwinPanel.Core.Diagnostics.AppLog.Detail(TwinPanel.Core.Diagnostics.LogCategory.Operation, L.F("Opération démarrée : {0}", LogKind(job)));
         job.AttentionNeeded += (_, message) => AttentionNeeded?.Invoke(this, message);
         job.PropertyChanged += OnJobChanged;
         Jobs.Add(job);
@@ -65,6 +70,7 @@ public sealed partial class OperationManager : ObservableObject
     {
         if (!job.CanResume) return;
         job.PrepareResume();
+        if (job.Journal is { } entry) Journal?.Begin(entry);
         Launch(job);
     }
 
@@ -78,6 +84,11 @@ public sealed partial class OperationManager : ObservableObject
 
     [RelayCommand]
     private void ToggleAll() => ShowAll = !ShowAll;
+
+    /// <summary>Sorte d'opération pour le journal de fonctionnement, sans aucun nom (« Copie, 12 élément(s) »).</summary>
+    private static string LogKind(OperationJobViewModel job) => job.Journal is { } e
+        ? L.F("{0}, {1} élément(s)", TwinPanel.Core.Journal.JournalText.KindLabel(e.Kind), e.Items.Count)
+        : job.IsTransfer ? L.T("transfert") : L.T("opération");
 
     private void Launch(OperationJobViewModel job)
     {
@@ -98,6 +109,18 @@ public sealed partial class OperationManager : ObservableObject
 
     private async Task FinishAsync(OperationJobViewModel job)
     {
+        if (job.Journal is { } entry)
+            Journal?.Finish(entry, job.State switch
+            {
+                JobState.Done => TwinPanel.Core.Journal.JournalResult.Done,
+                JobState.Cancelled => TwinPanel.Core.Journal.JournalResult.Cancelled,
+                _ => TwinPanel.Core.Journal.JournalResult.Failed,
+            }, job.Error);
+        // Journal de fonctionnement : la sorte d'opération seulement (jamais le titre, qui contient des noms de fichiers).
+        if (job.State is JobState.Done or JobState.Cancelled)
+            TwinPanel.Core.Diagnostics.AppLog.Detail(TwinPanel.Core.Diagnostics.LogCategory.Operation, L.F("Opération terminée : {0} ({1})", LogKind(job), job.State));
+        else
+            TwinPanel.Core.Diagnostics.AppLog.Error(TwinPanel.Core.Diagnostics.LogCategory.Operation, L.F("Opération ratée : {0} : {1}", LogKind(job), job.Error ?? string.Empty));
         JobFinished?.Invoke(this, job);
 
         // Une opération réussie disparaît après quelques secondes ; une erreur reste affichée.

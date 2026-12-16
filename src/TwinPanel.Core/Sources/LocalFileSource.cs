@@ -1,5 +1,5 @@
 // TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-// Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
+// Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
 namespace TwinPanel.Core.Sources;
 
 /// <summary>Disques et dossiers locaux ou réseau (chemins Windows classiques / UNC).</summary>
@@ -12,7 +12,15 @@ public sealed class LocalFileSource : IFileSource
 
     public Task<IReadOnlyList<FileEntry>> ListAsync(string path, bool showHidden, CancellationToken ct) =>
         // Task.Run : un partage réseau lent ne doit pas figer l'interface.
-        Task.Run(() => DirectoryReader.Read(path, showHidden), ct);
+        Task.Run(() =>
+        {
+            var started = DateTime.UtcNow;
+            var items = DirectoryReader.Read(path, showHidden);
+            // Mode dépannage : sorte de dossier, nombre et durée seulement (jamais le chemin).
+            Diagnostics.AppLog.Detail(Diagnostics.LogCategory.Program, L.F("Dossier {0} lu : {1} élément(s) en {2:0} ms",
+                path.StartsWith(@"\\", StringComparison.Ordinal) ? L.T("réseau") : L.T("du PC"), items.Count, (DateTime.UtcNow - started).TotalMilliseconds));
+            return items;
+        }, ct);
 
     public string Normalize(string path)
     {

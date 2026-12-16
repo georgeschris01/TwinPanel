@@ -1,5 +1,5 @@
 // TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-// Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
+// Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
 using TwinPanel.Core.Compare;
 using TwinPanel.Core.Settings;
 
@@ -31,6 +31,8 @@ public class SyncProfileTests
             CompareContent = true,
             IgnoreDate = true,
             Direction = SyncDirection.ToRight,
+            Auto = true,
+            IntervalMinutes = 5,
         };
 
         new SyncProfileStore(FileIn(dir)).Put(profile);

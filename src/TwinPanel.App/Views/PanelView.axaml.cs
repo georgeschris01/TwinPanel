@@ -1,5 +1,5 @@
 // TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-// Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
+// Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
@@ -12,6 +12,7 @@ using Avalonia.VisualTree;
 using TwinPanel.Core;
 using TwinPanel.App.ViewModels;
 using TwinPanel.Core.Navigation;
+using TwinPanel.Core.Settings;
 
 namespace TwinPanel.App.Views;
 
@@ -47,6 +48,7 @@ public partial class PanelView : UserControl
         // Glisser-déposer : départ depuis la liste, arrivée n'importe où dans le panneau (liste, dossier, onglet, lecteur).
         DragDrop.SetAllowDrop(this, true);
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
+        AddHandler(DragDrop.DragLeaveEvent, (_, _) => { ShowDropRow(null); HoverTab(null); });
         AddHandler(DragDrop.DropEvent, OnDrop);
         FileGrid.Sorting += OnSorting;
         FileGrid.ColumnReordered += OnColumnReordered;
@@ -57,11 +59,16 @@ public partial class PanelView : UserControl
         TabList.AddHandler(PointerPressedEvent, OnTabPointerPressed, RoutingStrategies.Tunnel);
         TabList.AddHandler(PointerMovedEvent, OnTabPointerMoved, RoutingStrategies.Tunnel);
         TabScroller.AddHandler(PointerWheelChangedEvent, OnTabWheel, RoutingStrategies.Tunnel);
+        // Lecteurs réseau et connexions : glisser pour les ranger.
+        DriveBarList.AddHandler(PointerPressedEvent, OnDrivePointerPressed, RoutingStrategies.Tunnel);
+        DriveBarList.AddHandler(PointerMovedEvent, OnDrivePointerMoved, RoutingStrategies.Tunnel);
         TabScroller.LayoutUpdated += (_, _) => UpdateTabArrows();
         TabScroller.ScrollChanged += (_, _) => UpdateTabArrows();
         TabLeftButton.Click += (_, _) => ScrollTabs(-1);
         TabRightButton.Click += (_, _) => ScrollTabs(1);
-        PathBox.LostFocus += (_, _) => { if (_vm is not null) _vm.IsEditingPath = false; };
+        PathBox.LostFocus += (_, _) => Dispatcher.UIThread.Post(ClosePathBoxIfLeft);
+        PathField.Attach(PathBox); // Ctrl+L : Tab complète le nom du dossier
+        FileGrid.LayoutUpdated += (_, _) => FitNameColumn();
 
         AddHandler(GotFocusEvent, (_, _) => _vm?.Activate(), RoutingStrategies.Bubble);
         AddHandler(PointerPressedEvent, (_, _) =>
@@ -79,13 +86,16 @@ public partial class PanelView : UserControl
     {
         // Texte agrandi (Ctrl + molette) : les lignes grandissent avec lui.
         var text = MainWindowViewModel.PanelFontSize(a);
-        FileGrid.RowHeight = Math.Clamp(Math.Max(a.RowHeight, Math.Ceiling(text * 1.75)), 18, 72);
+        var icon = TwinPanel.Core.Settings.UiSizes.IconSize(a.FileIconSize);
+        FileGrid.RowHeight = TwinPanel.Core.Settings.UiSizes.RowHeight(a.RowHeight, text, icon);
+        // Colonne des icônes : à la taille des icônes choisie.
+        if (FileGrid.Columns.Count > 0) FileGrid.Columns[0].Width = new DataGridLength(icon + 16);
         // Repérées par leur clé de tri : le titre change quand on trie (« Taille ▲ »).
         foreach (var column in FileGrid.Columns)
         {
             switch (column.SortMemberPath)
             {
-                case "Folder": column.IsVisible = _tab?.IsFlat == true; break;
+                case "Folder": column.IsVisible = _tab is { IsFlat: true } or { IsTrash: true }; break;
                 case "Extension": column.IsVisible = a.ShowExtensionColumn; break;
                 case "Size": column.IsVisible = a.ShowSizeColumn; break;
                 case "Date": column.IsVisible = a.ShowDateColumn; break;
@@ -128,6 +138,30 @@ public partial class PanelView : UserControl
         }
         catch (Exception ex) when (ex is ArgumentOutOfRangeException or InvalidOperationException) { /* grille pas encore prête : l'ordre sera remis au prochain affichage */ }
         finally { _applyingOrder = false; }
+    }
+
+    // ---- Largeur de la colonne Nom ------------------------------------------------------------
+    // Une colonne « * » bloque les autres : la grille ne laisse élargir une colonne qu'autant que les colonnes
+    // à sa droite peuvent rétrécir, donc plus rien quand la fenêtre est étroite. La colonne Nom a donc une
+    // largeur fixe, recalculée ici : elle remplit la place libre, jamais moins que sa largeur minimale
+    // (celle que l'utilisateur lui a donnée en la tirant, 150 au départ). Au-delà : barre de défilement.
+
+    private const double NameMinWidth = 150;
+    private double _nameMin = NameMinWidth;
+    private double _nameSet = -1;
+
+    private void FitNameColumn()
+    {
+        if (FileGrid.Columns.FirstOrDefault(c => c.SortMemberPath == "Name") is not { } name || name.ActualWidth <= 0) return;
+        var presenter = FileGrid.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.DataGridRowsPresenter>().FirstOrDefault();
+        double available = presenter?.Bounds.Width ?? 0;
+        if (available <= 0) return;
+        // Largeur changée par quelqu'un d'autre que nous : l'utilisateur a tiré la colonne Nom.
+        if (_nameSet >= 0 && Math.Abs(name.ActualWidth - _nameSet) > 0.5) _nameMin = Math.Max(60, name.ActualWidth);
+        double others = FileGrid.Columns.Where(c => c.IsVisible && !ReferenceEquals(c, name)).Sum(c => c.ActualWidth);
+        double width = Math.Floor(Math.Max(_nameMin, available - others - 1));
+        _nameSet = width;
+        if (Math.Abs(name.ActualWidth - width) > 0.5) name.Width = new DataGridLength(width);
     }
 
     private void OnColumnReordered(object? sender, DataGridColumnEventArgs e)
@@ -303,6 +337,81 @@ public partial class PanelView : UserControl
         return afterInRow ?? _vm.Tabs.Count;
     }
 
+    // ---- Barre des lecteurs : ranger les lecteurs réseau et les connexions en les glissant ----------
+
+    private static readonly DataFormat<string> DriveDragFormat = DataFormat.CreateStringApplicationFormat("TwinPanel.Lecteur");
+    private static (string Token, DriveButtonViewModel Button)? s_driveDrag;
+    private DriveButtonViewModel? _driveDragCandidate;
+    private PointerPressedEventArgs? _driveDragPress;
+    private Point _driveDragStart;
+
+    private void OnDrivePointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        _driveDragCandidate = null;
+        if (!e.GetCurrentPoint(DriveBarList).Properties.IsLeftButtonPressed) return;
+        if ((e.Source as Visual)?.FindAncestorOfType<Button>(includeSelf: true)?.DataContext is not DriveButtonViewModel { MoveGroup: not null } button) return;
+        _driveDragCandidate = button;
+        _driveDragPress = e;
+        _driveDragStart = e.GetPosition(DriveBarList);
+    }
+
+    private async void OnDrivePointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (_driveDragCandidate is not { } button || _driveDragPress is not { } press) return;
+        if (!e.GetCurrentPoint(DriveBarList).Properties.IsLeftButtonPressed) { _driveDragCandidate = null; return; }
+        var d = e.GetPosition(DriveBarList) - _driveDragStart;
+        if (Math.Abs(d.X) + Math.Abs(d.Y) < 8) return;
+        _driveDragCandidate = null;
+        // Le bouton lâche la souris : pas de clic (connexion, changement de disque) à la fin du glisser.
+        e.Pointer.Capture(null);
+        var token = Guid.NewGuid().ToString("N");
+        s_driveDrag = (token, button);
+        try { await DragDrop.DoDragDropAsync(press, DragData(DriveDragFormat, token), DragDropEffects.Move); }
+        finally { s_driveDrag = null; }
+    }
+
+    private static bool IsDriveDrag(DragEventArgs e) =>
+        s_driveDrag is { } d && e.DataTransfer.TryGetValue(DriveDragFormat) == d.Token;
+
+    /// <summary>Place du bouton glissé parmi ceux de son groupe (0 à nombre de boutons) ; null : pas sur ce groupe.</summary>
+    private int? DriveDropIndex(DragEventArgs e)
+    {
+        if (_vm is null || s_driveDrag is not { } drag) return null;
+        var p = e.GetPosition(DriveBarList);
+        if (!new Rect(DriveBarList.Bounds.Size).Contains(p)) return null;
+        int j = 0;
+        int? afterInRow = null;
+        Rect? first = null, last = null;
+        for (int i = 0; i < _vm.DriveBar.Count; i++)
+        {
+            var b = _vm.DriveBar[i];
+            if (b.MoveGroup != drag.Button.MoveGroup) continue;
+            if (DriveBarList.ContainerFromIndex(i) is Control c && c.TranslatePoint(new Point(0, 0), DriveBarList) is { } topLeft)
+            {
+                var r = new Rect(topLeft, c.Bounds.Size);
+                first ??= r;
+                last = r;
+                if (p.Y >= r.Top - 2 && p.Y <= r.Bottom + 2)
+                {
+                    if (p.X < r.Center.X && p.X >= r.Left - 12) return j;
+                    if (p.X >= r.Center.X) afterInRow = j + 1;
+                }
+            }
+            j++;
+        }
+        // Juste après le dernier bouton du groupe (sur sa ligne) : à la fin ; plus loin (autre groupe) : nulle part.
+        if (afterInRow is { } after && last is { } l && (after < j || p.X <= l.Right + 12)) return after;
+        return null;
+    }
+
+    private bool DropDriveButton(DragEventArgs e)
+    {
+        if (!IsDriveDrag(e) || s_driveDrag is not { } drag || _vm is null) return false;
+        e.Handled = true;
+        if (DriveDropIndex(e) is { } index) Main?.MoveDriveButton(drag.Button, index, [.. _vm.DriveBar]);
+        return true;
+    }
+
     private async Task<bool> DropTabAsync(DragEventArgs e)
     {
         if (!IsTabDrag(e) || s_tabDrag is not { } drag || _vm is null) return false;
@@ -348,10 +457,39 @@ public partial class PanelView : UserControl
         var token = Guid.NewGuid().ToString("N");
         var data = DragData(DragFormat, token);
         var (panel, fromDir) = (_vm, _tab.CurrentPath);
-        if (!_tab.IsRemote && !_tab.IsInsideArchive) await AddFilesAsync(data, entries);
+        DragStaging? staging = null;
+        // Corbeille : seulement vers l'autre panneau (les fichiers y portent un nom interne, pas leur vrai nom).
+        if (_tab.IsTrash || _tab.IsInTrashFolder) { }
+        else if (!_tab.IsRemote && !_tab.IsInsideArchive) await AddFilesAsync(data, entries);
+        else if (Main?.PrepareDragStaging(entries, fromDir) is { } prepared && await AddLazyFilesAsync(data, prepared)) staging = prepared;
         s_drag = (token, entries, panel, fromDir);
         try { await DragDrop.DoDragDropAsync(press, data, DragDropEffects.Copy | DragDropEffects.Move); }
-        finally { s_drag = null; }
+        finally
+        {
+            s_drag = null;
+            staging?.End();
+        }
+    }
+
+    /// <summary>
+    /// Serveur ou archive, pour les autres programmes : les copies sur le PC sont annoncées (fichiers vides), et ne sont
+    /// remplies que si le programme qui reçoit les demande. Dans TwinPanel, le transfert reste direct.
+    /// </summary>
+    private async Task<bool> AddLazyFilesAsync(DataTransfer data, DragStaging staging)
+    {
+        if (TopLevel.GetTopLevel(this)?.StorageProvider is not { } storage) { staging.End(); return false; }
+        var items = new List<IStorageItem>();
+        foreach (var path in staging.LocalPaths)
+        {
+            IStorageItem? item = Directory.Exists(path)
+                ? await storage.TryGetFolderFromPathAsync(path)
+                : await storage.TryGetFileFromPathAsync(path);
+            if (item is null) { staging.End(); return false; }
+            items.Add(item);
+        }
+        foreach (var item in items)
+            data.Add(DataTransferItem.Create<IStorageItem>(DataFormat.File, () => staging.EnsureReady() ? item : null!));
+        return true;
     }
 
     /// <summary>Pour l'Explorateur et les autres programmes.</summary>
@@ -378,7 +516,7 @@ public partial class PanelView : UserControl
         if (source?.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext is FolderTabViewModel tab) return tab.CurrentPath;
         if (source?.FindAncestorOfType<Button>(includeSelf: true)?.DataContext is DriveButtonViewModel drive)
             return quiet ? (drive.Kind == DriveButtonKind.Drive ? drive.Key : drive.IsConnected ? "?" : null) : Main?.DriveDropTarget(drive);
-        if (RowAt(e.GetPosition(ActiveList)) is { IsDirectory: true } row)
+        if (DropFolderRowAt(e.GetPosition(ActiveList)) is { } row)
         {
             // Un dossier qu'on est en train de glisser ne peut pas se recevoir lui-même.
             if (s_drag is { } d && d.Entries.Any(x => x.FullPath == row.FullPath)) return null;
@@ -387,23 +525,88 @@ public partial class PanelView : UserControl
         return _vm.Current.CurrentPath;
     }
 
+    /// <summary>
+    /// Dossier de la liste qui recevra les fichiers : seulement quand la souris est sur sa colonne Nom (ou son icône).
+    /// Sur Ext, Taille, Date… d'une ligne de dossier, le dépôt se fait dans le dossier affiché, comme sur le vide.
+    /// En miniatures : toute la vignette.
+    /// </summary>
+    private FileItemViewModel? DropFolderRowAt(Point p)
+    {
+        if (IsThumbs) return ThumbList.ItemAt(p) is { IsDirectory: true } thumb ? thumb : null;
+        var hit = FileGrid.InputHitTest(p) as Visual;
+        if (hit?.FindAncestorOfType<DataGridRow>(includeSelf: true)?.DataContext is not FileItemViewModel { IsDirectory: true } row) return null;
+        if (hit.FindAncestorOfType<DataGridCell>(includeSelf: true) is not { } cell) return null;
+        var column = DataGridColumn.GetColumnContainingElement(cell);
+        return column is not null && (column.SortMemberPath == "Name" || string.IsNullOrEmpty(column.SortMemberPath)) ? row : null;
+    }
+
+    private FileItemViewModel? _dropRow;
+
+    /// <summary>Bordure sur le dossier visé pendant le glisser (null : aucun).</summary>
+    private void ShowDropRow(FileItemViewModel? row)
+    {
+        if (ReferenceEquals(row, _dropRow)) return;
+        if (_dropRow is not null) _dropRow.IsDropTarget = false;
+        _dropRow = row;
+        if (row is not null) row.IsDropTarget = true;
+    }
+
+    private DispatcherTimer? _tabHoverTimer;
+    private FolderTabViewModel? _tabHover;
+
+    /// <summary>
+    /// Fichiers glissés au-dessus d'un onglet : il s'ouvre après un court instant, sans lâcher le bouton
+    /// (on peut ensuite lâcher sur un dossier de cet onglet). null : la souris a quitté les onglets.
+    /// </summary>
+    private void HoverTab(FolderTabViewModel? tab)
+    {
+        if (ReferenceEquals(tab, _tabHover)) return;
+        _tabHoverTimer?.Stop();
+        _tabHover = tab;
+        if (tab is null || _vm is null || ReferenceEquals(tab, _vm.SelectedTab) || Main?.Settings.Behavior.OpenTabOnHover != true) return;
+        if (_tabHoverTimer is null)
+        {
+            _tabHoverTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
+            _tabHoverTimer.Tick += (_, _) =>
+            {
+                _tabHoverTimer.Stop();
+                if (_tabHover is { } t && _vm is not null && _vm.Tabs.Contains(t)) _vm.SelectedTab = t;
+            };
+        }
+        _tabHoverTimer.Start();
+    }
+
     private void OnDragOver(object? sender, DragEventArgs e)
     {
+        if (IsDriveDrag(e) || IsTabDrag(e)) HoverTab(null);
+        if (IsDriveDrag(e))
+        {
+            ShowDropRow(null);
+            e.DragEffects = DriveDropIndex(e) is null ? DragDropEffects.None : DragDropEffects.Move;
+            e.Handled = true;
+            return;
+        }
         if (IsTabDrag(e))
         {
+            ShowDropRow(null);
             e.DragEffects = TabDropIndex(e) is null ? DragDropEffects.None : DragDropEffects.Move;
             e.Handled = true;
             return;
         }
         bool ours = IsOurDrag(e);
         bool files = !ours && e.DataTransfer.Contains(DataFormat.File);
+        HoverTab(ours || files ? (e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext as FolderTabViewModel : null);
         var target = (ours || files) ? DropTarget(e, quiet: true) : null;
+        var row = target is null ? null : DropFolderRowAt(e.GetPosition(ActiveList));
+        ShowDropRow(row is not null && string.Equals(row.FullPath, target, PathText.Comparison) ? row : null);
         // Lâcher au point de départ ne fait simplement rien : ce n'est pas interdit, et le curseur ne doit pas le laisser croire
         // (le glissement commence toujours là, sur l'élément qu'on tient).
         bool nothingToDo = ours && (target is null || (s_drag is { } d && string.Equals(target, d.FromDir, PathText.Comparison)));
         if (nothingToDo) e.DragEffects = DragDropEffects.Move;
         else if (target is null) e.DragEffects = DragDropEffects.None;
-        else e.DragEffects = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? DragDropEffects.Move : DragDropEffects.Copy;
+        else e.DragEffects = DropActions.Resolve(Main?.Settings.Behavior.DropAction ?? DropAction.Ask,
+            e.KeyModifiers.HasFlag(KeyModifiers.Shift), e.KeyModifiers.HasFlag(KeyModifiers.Control)) == true
+            ? DragDropEffects.Move : DragDropEffects.Copy;
         e.Handled = true;
     }
 
@@ -421,18 +624,29 @@ public partial class PanelView : UserControl
 
     private async void OnDrop(object? sender, DragEventArgs e)
     {
+        ShowDropRow(null);
+        HoverTab(null);
+        if (DropDriveButton(e)) return;
         if (await DropTabAsync(e)) return;
         if (Main is not { } main || _vm is null) return;
-        // Maj = déplacer, Ctrl = copier sans demander ; sinon un petit menu demande « Copier ici / Déplacer ici ».
-        bool? forced = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? true : e.KeyModifiers.HasFlag(KeyModifiers.Control) ? false : null;
+        // Maj = déplacer, Ctrl = copier sans demander ; sinon le choix des Options (par défaut : petit menu « Copier ici / Déplacer ici »).
+        bool? forced = DropActions.Resolve(main.Settings.Behavior.DropAction,
+            e.KeyModifiers.HasFlag(KeyModifiers.Shift), e.KeyModifiers.HasFlag(KeyModifiers.Control));
+        // Lâché sur un onglet : cet onglet s'ouvre (option), une fois Copier / Déplacer choisi.
+        var droppedOnTab = (e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext as FolderTabViewModel;
+        void OpenDroppedTab()
+        {
+            if (droppedOnTab is not null && _vm is not null && main.Settings.Behavior.OpenTabOnDrop && _vm.Tabs.Contains(droppedOnTab))
+                _vm.SelectedTab = droppedOnTab;
+        }
         if (IsOurDrag(e) && s_drag is { } d)
         {
             e.Handled = true;
             var target = DropTarget(e, quiet: false);
             if (target is null || string.Equals(target, d.FromDir, PathText.Comparison)) return;
             var (entries, panel) = (d.Entries, d.Panel);
-            if (forced is { } m) await main.DropAsync(panel, entries, target, m);
-            else AskCopyOrMove(entries.Count, target, move => main.DropAsync(panel, entries, target, move));
+            if (forced is { } m) { OpenDroppedTab(); await main.DropAsync(panel, entries, target, m); }
+            else AskCopyOrMove(entries.Count, target, e.GetPosition(this), move => { OpenDroppedTab(); return main.DropAsync(panel, entries, target, move); });
             return;
         }
         if (e.DataTransfer.TryGetFiles() is not { } dropped) return;
@@ -453,12 +667,12 @@ public partial class PanelView : UserControl
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
         if (list.Count == 0) return;
-        if (forced is { } mv) await main.DropAsync(null, list, dest, mv);
-        else AskCopyOrMove(list.Count, dest, move => main.DropAsync(null, list, dest, move));
+        if (forced is { } mv) { OpenDroppedTab(); await main.DropAsync(null, list, dest, mv); }
+        else AskCopyOrMove(list.Count, dest, e.GetPosition(this), move => { OpenDroppedTab(); return main.DropAsync(null, list, dest, move); });
     }
 
     /// <summary>Menu sous la souris après un lâcher : copier, déplacer ou annuler.</summary>
-    private void AskCopyOrMove(int count, string target, Func<bool, Task> run)
+    private void AskCopyOrMove(int count, string target, Point at, Func<bool, Task> run)
     {
         var name = TwinPanel.Core.Remote.PanelRemotePath.TryParse(target, out var rp)
             ? (TwinPanel.Core.Remote.RemotePath.FileName(rp.Path) is { Length: > 0 } n ? n : rp.Session)
@@ -474,7 +688,12 @@ public partial class PanelView : UserControl
         menu.Items.Add(move);
         menu.Items.Add(new Separator());
         menu.Items.Add(new MenuItem { Header = L.T("Annuler") });
-        menu.Open(ActiveList);
+        // Pendant un glisser, la souris ne « bouge » plus pour Avalonia : un placement « sous la souris » tomberait
+        // en haut à gauche. On l'accroche donc au point exact du lâcher, mesuré sur tout le panneau : lâché sur un onglet
+        // (au-dessus de la liste), un point pris sur la liste serait « dehors » et Avalonia ramènerait le menu dans un coin.
+        menu.Placement = PlacementMode.BottomEdgeAlignedLeft;
+        menu.PlacementRect = new Rect(at, new Size(1, 1));
+        menu.Open(this);
     }
 
     // ---- Bouton droit façon Total Commander ---------------------------------------------
@@ -508,6 +727,29 @@ public partial class PanelView : UserControl
     {
         if (IsThumbs) ThumbList.Reveal(item);
         else FileGrid.ScrollIntoView(item, null);
+    }
+
+    /// <summary>
+    /// Arrivée dans un dossier sur un élément précis (Précédent, dossier parent…) : il est montré au milieu de la liste,
+    /// pas collé en bas. La grille ne sait qu'aligner une ligne sur un bord : on montre d'abord la ligne une demi-page
+    /// plus bas (elle se cale en bas), la ligne voulue se trouve alors au milieu.
+    /// </summary>
+    private void RevealCentered(FolderTabViewModel tab, FileItemViewModel item)
+    {
+        FileGrid.ScrollIntoView(item, null);
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (tab != _tab || IsThumbs || !ReferenceEquals(tab.CurrentItem, item)) return;
+            int index = tab.Items.IndexOf(item);
+            double rowHeight = FileGrid.RowHeight > 0 ? FileGrid.RowHeight : 28;
+            int half = (int)(FileGrid.Bounds.Height / rowHeight / 2);
+            if (index < 0 || half < 1 || index < half) return; // dans la première page : rien à centrer
+            FileGrid.ScrollIntoView(tab.Items[0], null);
+            FileGrid.UpdateLayout();
+            FileGrid.ScrollIntoView(tab.Items[Math.Min(index + half - 1, tab.Items.Count - 1)], null);
+            FileGrid.UpdateLayout();
+            FileGrid.ScrollIntoView(item, null);
+        }, DispatcherPriority.Loaded);
     }
 
     private void StartRightDrag(FileItemViewModel item, PointerPressedEventArgs e)
@@ -593,13 +835,20 @@ public partial class PanelView : UserControl
             mi.Click += (_, _) => action();
             menu.Items.Add(mi);
         }
-        Add(L.T("Dupliquer cet onglet"), () => _ = panel.DuplicateTabAsync(tab));
+        // Onglet de serveur pas encore ouvert (démarrage) : on peut le reconnecter, pas le dupliquer ni le verrouiller.
+        bool waiting = main.IsWaitingServerTab(tab);
+        if (waiting)
+        {
+            Add(L.T("Reconnecter"), () => _ = main.ReconnectWaitingTabAsync(tab), tab.WaitingText != L.T("connexion…"));
+            menu.Items.Add(new Separator());
+        }
+        Add(L.T("Dupliquer cet onglet"), () => _ = panel.DuplicateTabAsync(tab), !waiting);
         Add(L.T("Renommer…"), () => _ = main.RenameTabAsync(tab));
         menu.Items.Add(new Separator());
         Add(tab.LockMode == TwinPanel.Core.Settings.TabLock.Locked ? L.T("Déverrouiller cet onglet") : L.T("Verrouiller cet onglet"),
-            () => panel.ToggleLock(tab, TwinPanel.Core.Settings.TabLock.Locked));
+            () => panel.ToggleLock(tab, TwinPanel.Core.Settings.TabLock.Locked), !waiting);
         Add(tab.LockMode == TwinPanel.Core.Settings.TabLock.LockedAllowChange ? L.T("Déverrouiller cet onglet") : L.T("Verrouiller cet onglet avec changement de dossier"),
-            () => panel.ToggleLock(tab, TwinPanel.Core.Settings.TabLock.LockedAllowChange));
+            () => panel.ToggleLock(tab, TwinPanel.Core.Settings.TabLock.LockedAllowChange), !waiting);
         menu.Items.Add(new Separator());
         Add(L.T("Fermer cet onglet"), () => _ = main.CloseTabAsync(panel, tab), panel.Tabs.Count > 1);
         Add(L.T("Fermer tous les onglets"), () => _ = main.CloseAllTabsAsync(panel), panel.Tabs.Count > 1);
@@ -728,7 +977,7 @@ public partial class PanelView : UserControl
     /// <summary>La colonne « Dossier » n'existe qu'en vue à plat.</summary>
     private void UpdateFolderColumn()
     {
-        if (FileGrid.Columns.FirstOrDefault(c => c.SortMemberPath == "Folder") is { } column) column.IsVisible = _tab?.IsFlat == true;
+        if (FileGrid.Columns.FirstOrDefault(c => c.SortMemberPath == "Folder") is { } column) column.IsVisible = _tab is { IsFlat: true } or { IsTrash: true };
     }
 
     private void OnPanelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -745,7 +994,44 @@ public partial class PanelView : UserControl
             case nameof(FilePanelViewModel.IsEditingPath):
                 FocusList();
                 break;
+            // « Ce PC » : le clavier va aux cartes des disques (Tab / flèches, Entrée, Échap) ; refermé : retour à la liste.
+            case nameof(FilePanelViewModel.IsDrivesView) when _vm?.IsDrivesView == true:
+                Dispatcher.UIThread.Post(() => DrivesView.Focus(), DispatcherPriority.Loaded);
+                break;
+            case nameof(FilePanelViewModel.IsDrivesView) when _vm?.IsActive == true:
+                Dispatcher.UIThread.Post(FocusList, DispatcherPriority.Loaded);
+                break;
         }
+    }
+
+    private bool _pathMenuHooked;
+
+    /// <summary>
+    /// Chemin en modification (crayon) : refermé quand on quitte la case, mais pas quand son propre menu
+    /// (clic droit : Couper, Copier, Coller…) s'ouvre ; refermé ensuite si ce menu se ferme ailleurs.
+    /// </summary>
+    private void ClosePathBoxIfLeft()
+    {
+        if (_vm is null || !_vm.IsEditingPath || PathBox.IsKeyboardFocusWithin) return;
+        if (PathBox.ContextFlyout is Avalonia.Controls.Primitives.PopupFlyoutBase { IsOpen: true } flyout)
+        {
+            if (!_pathMenuHooked)
+            {
+                _pathMenuHooked = true;
+                flyout.Closed += (_, _) => Dispatcher.UIThread.Post(ClosePathBoxIfLeft);
+            }
+            return;
+        }
+        if (PathBox.ContextMenu is { IsOpen: true } menu)
+        {
+            if (!_pathMenuHooked)
+            {
+                _pathMenuHooked = true;
+                menu.Closed += (_, _) => Dispatcher.UIThread.Post(ClosePathBoxIfLeft);
+            }
+            return;
+        }
+        _vm.IsEditingPath = false;
     }
 
     private void OnTabPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -753,7 +1039,8 @@ public partial class PanelView : UserControl
         switch (e.PropertyName)
         {
             case nameof(FolderTabViewModel.CurrentItem) when _tab?.CurrentItem is { } item:
-                Reveal(item);
+                if (_tab.CenterOnCursor && !IsThumbs) RevealCentered(_tab, item);
+                else Reveal(item);
                 break;
             case nameof(FolderTabViewModel.SortColumn) or nameof(FolderTabViewModel.SortDescending):
                 UpdateSortHeaders();
@@ -768,6 +1055,7 @@ public partial class PanelView : UserControl
             case nameof(FolderTabViewModel.CurrentPath):
                 // Le fil d'Ariane défile jusqu'au dossier courant (à droite).
                 Dispatcher.UIThread.Post(() => CrumbScroller.ScrollToEnd(), DispatcherPriority.Background);
+                UpdateFolderColumn(); // corbeille : dossier d'origine
                 break;
         }
     }
@@ -888,9 +1176,39 @@ public partial class PanelView : UserControl
             box.SelectionStart = 0;
             var stem = item.IsDirectory ? item.Name.Length : Path.GetFileNameWithoutExtension(item.Name).Length;
             box.SelectionEnd = stem > 0 ? stem : item.Name.Length;
-            box.LostFocus += (_, _) => FinishInlineRename(commit: true);
+            box.LostFocus += (_, _) => Dispatcher.UIThread.Post(() => FinishRenameIfLeft(box));
         }, DispatcherPriority.Loaded);
     }
+
+    /// <summary>
+    /// Renommage dans la liste : validé quand on quitte la case, mais pas quand son propre menu
+    /// (clic droit : Couper, Copier, Coller…) s'ouvre ; validé ensuite si ce menu se ferme ailleurs.
+    /// </summary>
+    private void FinishRenameIfLeft(TextBox box)
+    {
+        if (!ReferenceEquals(_renameBox, box) || box.IsKeyboardFocusWithin) return;
+        if (box.ContextFlyout is Avalonia.Controls.Primitives.PopupFlyoutBase { IsOpen: true } flyout)
+        {
+            if (!ReferenceEquals(_renameMenuHooked, box))
+            {
+                _renameMenuHooked = box;
+                flyout.Closed += (_, _) => Dispatcher.UIThread.Post(() => FinishRenameIfLeft(box));
+            }
+            return;
+        }
+        if (box.ContextMenu is { IsOpen: true } menu)
+        {
+            if (!ReferenceEquals(_renameMenuHooked, box))
+            {
+                _renameMenuHooked = box;
+                menu.Closed += (_, _) => Dispatcher.UIThread.Post(() => FinishRenameIfLeft(box));
+            }
+            return;
+        }
+        FinishInlineRename(commit: true);
+    }
+
+    private TextBox? _renameMenuHooked;
 
     private void FinishInlineRename(bool commit)
     {
@@ -915,6 +1233,7 @@ public partial class PanelView : UserControl
 
     private void OnGridPointerPressed(object? sender, PointerPressedEventArgs e)
     {
+        _tab?.ClearArrivedHighlight(); // premier clic : la mise en valeur des éléments arrivés s'efface
         CancelClickRename();
         if (_renameBox is not null)
         {

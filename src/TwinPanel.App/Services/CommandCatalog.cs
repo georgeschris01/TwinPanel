@@ -1,5 +1,5 @@
 // TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-// Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
+// Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
 using System.Windows.Input;
 using TwinPanel.App.ViewModels;
 
@@ -42,6 +42,7 @@ public static class CommandCatalog
         new("SortByDate", L.T("Trier par date"), L.T("Affichage"), "Ctrl+F5", "SortBy", "Date"),
         new("SortBySize", L.T("Trier par taille"), L.T("Affichage"), "Ctrl+F6", "SortBy", "Size"),
         new("ToggleQuickView", L.T("Vue rapide"), L.T("Affichage"), "Ctrl+Q"),
+        new("ToggleThisPc", L.T("Ce PC (disques et place libre)"), L.T("Affichage"), "Alt+F1"),
         new("ToggleTree", L.T("Arborescence des dossiers"), L.T("Affichage"), "Ctrl+F8"),
         new("ToggleThumbnails", L.T("Miniatures (images et vidéos)"), L.T("Affichage"), "Ctrl+Shift+F1"),
         new("ToggleFlatView", L.T("Vue à plat (fichiers de tous les sous-dossiers)"), L.T("Affichage"), "Ctrl+B"),
@@ -53,15 +54,23 @@ public static class CommandCatalog
         new("NewFile", L.T("Nouveau fichier texte"), L.T("Fichiers"), "Shift+F4"),
         new("Copy", L.T("Copier"), L.T("Fichiers"), "F5"),
         new("Move", L.T("Déplacer"), L.T("Fichiers"), "F6"),
+        new("ClipboardCut", L.T("Couper (presse-papiers)"), L.T("Fichiers"), "Ctrl+X"),
+        new("ClipboardCopy", L.T("Copier (presse-papiers)"), L.T("Fichiers"), "Ctrl+C"),
+        new("ClipboardPaste", L.T("Coller (presse-papiers)"), L.T("Fichiers"), "Ctrl+V"),
         new("MakeDirectory", L.T("Nouveau dossier"), L.T("Fichiers"), "F7"),
         new("Delete", L.T("Supprimer"), L.T("Fichiers"), "F8"),
         new("Rename", L.T("Renommer"), L.T("Fichiers"), "Shift+F6"),
         new("MultiRenameFiles", L.T("Renommage multiple"), L.T("Fichiers"), "Ctrl+M"),
-        new("UndoRename", L.T("Annuler le dernier renommage multiple"), L.T("Fichiers"), "Ctrl+Z"),
+        // Identifiant d'origine gardé : un raccourci déjà personnalisé continue de marcher.
+        new("UndoRename", L.T("Annuler la dernière opération"), L.T("Fichiers"), "Ctrl+Z", "UndoLast"),
+        new("ShowJournal", L.T("Journal des opérations"), L.T("Fichiers"), "Ctrl+J"),
         new("OpenWithDefaultApp", L.T("Ouvrir avec l'application associée"), L.T("Fichiers"), "Alt+F3"),
         new("Print", L.T("Imprimer"), L.T("Fichiers"), ""),
         new("Share", L.T("Partager…"), L.T("Fichiers"), ""),
         new("ShowProperties", L.T("Propriétés (droits, propriétaire, attributs, sécurité)"), L.T("Fichiers"), "Alt+Enter"),
+        new("OpenRecycleBin", L.T("Ouvrir la corbeille"), L.T("Fichiers"), ""),
+        new("RestoreFromRecycleBin", L.T("Restaurer depuis la corbeille"), L.T("Fichiers"), ""),
+        new("EmptyRecycleBin", L.T("Vider la corbeille"), L.T("Fichiers"), ""),
         // Outils
         new("Search", L.T("Rechercher des fichiers"), L.T("Outils"), "Alt+F7"),
         new("CompareFolders", L.T("Comparer les dossiers"), L.T("Outils"), "Shift+F2"),
@@ -92,6 +101,8 @@ public static class CommandCatalog
         // Aide
         new("ShowHelp", L.T("Guide d'utilisation"), L.T("Aide"), "F1"),
         new("ShowShortcutsHelp", L.T("Liste des raccourcis clavier"), L.T("Aide"), ""),
+        new("CheckForUpdates", L.T("Rechercher une mise à jour"), L.T("Aide"), ""),
+        new("ShowAppLog", L.T("Journal de fonctionnement (signaler un bug)"), L.T("Aide"), ""),
         new("ShowAbout", L.T("À propos de TwinPanel"), L.T("Aide"), ""),
     ];
 
@@ -114,8 +125,31 @@ public static class CommandCatalog
     public static CommandInfo? Find(string? id) => id is null ? null : All.FirstOrDefault(c => c.Id == id);
 
     /// <summary>La commande exécutable correspondante dans la fenêtre principale.</summary>
-    public static ICommand? Resolve(MainWindowViewModel vm, CommandInfo info) =>
-        vm.GetType().GetProperty(info.Command + "Command")?.GetValue(vm) as ICommand;
+    /// <param name="source">D'où vient la commande (touche, menu, barre de boutons) : noté en mode dépannage.</param>
+    public static ICommand? Resolve(MainWindowViewModel vm, CommandInfo info, string? source = null) =>
+        vm.GetType().GetProperty(info.Command + "Command")?.GetValue(vm) is ICommand command ? new LoggedCommand(command, info, source) : null;
+
+    /// <summary>
+    /// Journal de fonctionnement, mode dépannage : le fil des actions (« Commande : Copier (F5) »).
+    /// Seulement le nom de la commande et sa provenance, jamais ce sur quoi elle agit.
+    /// </summary>
+    private sealed class LoggedCommand(ICommand inner, CommandInfo info, string? source) : ICommand
+    {
+        public event EventHandler? CanExecuteChanged
+        {
+            add => inner.CanExecuteChanged += value;
+            remove => inner.CanExecuteChanged -= value;
+        }
+
+        public bool CanExecute(object? parameter) => inner.CanExecute(parameter);
+
+        public void Execute(object? parameter)
+        {
+            TwinPanel.Core.Diagnostics.AppLog.Detail(TwinPanel.Core.Diagnostics.LogCategory.Program,
+                source is { Length: > 0 } ? L.F("Commande : {0} [{1}] ({2})", info.Label, info.Id, source) : L.F("Commande : {0} [{1}]", info.Label, info.Id));
+            inner.Execute(parameter);
+        }
+    }
 
     /// <summary>Raccourcis en vigueur : ceux de l'utilisateur, sinon ceux par défaut.</summary>
     public static string GesturesFor(CommandInfo info, IReadOnlyDictionary<string, string> overrides) =>

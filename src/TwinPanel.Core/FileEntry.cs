@@ -1,5 +1,5 @@
 // TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-// Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
+// Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
 namespace TwinPanel.Core;
 
 /// <summary>Une ligne affichée dans un panneau (fichier, dossier ou lien "..").</summary>
@@ -16,6 +16,9 @@ public sealed record FileEntry(
     public string Extension => IsDirectory || Path.GetFileNameWithoutExtension(Name).Length == 0
         ? string.Empty
         : Path.GetExtension(Name).TrimStart('.');
+
+    /// <summary>Corbeille : dossier d'où l'élément a été supprimé (null ailleurs).</summary>
+    public string? OriginalFolder { get; init; }
 
     /// <summary>Nom affiché : les dossiers entre crochets, comme dans Total Commander.</summary>
     public string DisplayName => IsParentLink ? "[..]" : IsDirectory ? $"[{Name}]" : Path.GetFileNameWithoutExtension(Name) is { Length: > 0 } n ? n : Name;
@@ -47,6 +50,12 @@ public sealed record FileEntry(
     };
 
     public bool IsHidden => (Attributes & FileAttributes.Hidden) != 0;
+
+    /// <summary>
+    /// À montrer estompé : caché ou système (Windows), nom commençant par un point (Linux, serveurs : .NET et la lecture
+    /// des serveurs le marquent « caché »). Jamais « [..] ».
+    /// </summary>
+    public bool LooksHidden => !IsParentLink && (Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0;
 
     // ---- Droits Unix / propriétaire (serveurs, Linux) : colonnes facultatives ----
 
@@ -84,6 +93,7 @@ public sealed record FileEntry(
         < 1024 => L.F("{0} o", bytes),
         < 1024L * 1024 => L.F("{0:0.#} Ko", bytes / 1024.0),
         < 1024L * 1024 * 1024 => L.F("{0:0.#} Mo", bytes / (1024.0 * 1024)),
-        _ => L.F("{0:0.##} Go", bytes / (1024.0 * 1024 * 1024)),
+        < 1024L * 1024 * 1024 * 1024 => L.F("{0:0.##} Go", bytes / (1024.0 * 1024 * 1024)),
+        _ => L.F("{0:0.##} To", bytes / (1024.0 * 1024 * 1024 * 1024)),
     };
 }

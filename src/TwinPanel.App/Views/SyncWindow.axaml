@@ -1,5 +1,5 @@
 <!-- TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-     Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE. -->
+     Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE. -->
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:l="using:TwinPanel.App.Views"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -24,14 +24,38 @@
       <Button Grid.Column="3" Content="{l:T 'Supprimer'}" Command="{Binding DeleteProfileCommand}" />
     </Grid>
 
+    <!-- Synchronisation automatique du profil, avec son explication. -->
+    <Border DockPanel.Dock="Top" Margin="0,0,0,10" Padding="12,8" CornerRadius="8"
+            Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1">
+      <StackPanel Spacing="6">
+        <WrapPanel>
+          <CheckBox Content="{l:T 'Synchroniser automatiquement ce profil'}" IsChecked="{Binding AutoSync}" Margin="0,0,16,0" />
+          <TextBlock Classes="subtle" Text="{l:T 'Vérifier aussi toutes les'}" VerticalAlignment="Center" Margin="0,0,6,0" IsEnabled="{Binding AutoSync}" />
+          <NumericUpDown Value="{Binding IntervalMinutes}" Minimum="1" Maximum="1440" Increment="5" FormatString="0" Width="130"
+                         IsEnabled="{Binding AutoSync}" Margin="0,0,6,0" />
+          <TextBlock Classes="subtle" Text="{l:T 'minutes'}" VerticalAlignment="Center" />
+        </WrapPanel>
+        <TextBlock Classes="subtle" TextWrapping="Wrap" FontSize="12" IsVisible="{Binding AutoSync}"
+                   Text="{l:T 'Comment ça marche : tant que TwinPanel est ouvert, ce profil est synchronisé tout seul, dans le sens choisi plus bas. Un dossier du PC est surveillé : quelques secondes après un changement, la synchronisation part. Un serveur ne prévient pas : il est vérifié toutes les N minutes (s\'il n\'est pas ouvert, on attend que tu l\'ouvres). Rien n\'est jamais supprimé : un fichier supprimé d\'un côté n\'est pas recréé, il est signalé. Un fichier modifié des deux côtés n\'est pas touché, il est signalé aussi. Tout est noté dans le journal des opérations (Ctrl+J). Coche, puis clique sur « Enregistrer… ».'}" />
+      </StackPanel>
+    </Border>
+
     <Grid DockPanel.Dock="Top" ColumnDefinitions="*,16,*">
       <StackPanel Spacing="4">
         <TextBlock Classes="subtle" Text="{l:T 'Dossier de gauche'}" />
-        <TextBox Text="{Binding LeftPath}" />
+        <Grid ColumnDefinitions="*,6,Auto">
+          <TextBox x:Name="LeftBox" Text="{Binding LeftPath}" />
+          <Button x:Name="LeftBrowse" Grid.Column="2" Content="…" Padding="10,4" VerticalAlignment="Stretch"
+                  ToolTip.Tip="{l:T 'Choisir un dossier… (Tab dans la case : compléter le nom)'}" />
+        </Grid>
       </StackPanel>
       <StackPanel Grid.Column="2" Spacing="4">
         <TextBlock Classes="subtle" Text="{l:T 'Dossier de droite'}" />
-        <TextBox Text="{Binding RightPath}" />
+        <Grid ColumnDefinitions="*,6,Auto">
+          <TextBox x:Name="RightBox" Text="{Binding RightPath}" />
+          <Button x:Name="RightBrowse" Grid.Column="2" Content="…" Padding="10,4" VerticalAlignment="Stretch"
+                  ToolTip.Tip="{l:T 'Choisir un dossier… (Tab dans la case : compléter le nom)'}" />
+        </Grid>
       </StackPanel>
     </Grid>
 

@@ -1,5 +1,5 @@
 // TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-// Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
+// Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using Avalonia;
@@ -94,6 +94,26 @@ public partial class MainWindowViewModel
         AppearanceChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>
+    /// Bouton de la barre des lecteurs glissé à la souris : nouvel ordre de son groupe (lecteurs réseau ou connexions),
+    /// enregistré et appliqué aux deux panneaux.
+    /// </summary>
+    public void MoveDriveButton(DriveButtonViewModel button, int index, IReadOnlyList<DriveButtonViewModel> shown)
+    {
+        if (button.MoveGroup is not { } group) return;
+        var keys = shown.Where(b => b.MoveGroup == group).Select(b => b.Key).ToList();
+        if (TwinPanel.Core.Customization.DriveBarOrder.Move(keys, button.Key, index) is not { } moved) return;
+        _settings.Appearance.DriveBarOrder = TwinPanel.Core.Customization.DriveBarOrder.Save(_settings.Appearance.DriveBarOrder, moved);
+        ApplyDriveBarOrder();
+    }
+
+    private void ApplyDriveBarOrder()
+    {
+        Left.DriveBarOrder = Right.DriveBarOrder = [.. _settings.Appearance.DriveBarOrder];
+        Left.ApplyDriveColors();
+        Right.ApplyDriveColors();
+    }
+
     /// <summary>Ctrl + molette sur une liste : texte des panneaux plus grand / plus petit (0 : taille des Options).</summary>
     public void ChangePanelZoom(int delta)
     {
@@ -136,6 +156,7 @@ public partial class MainWindowViewModel
         FolderTabViewModel.OpenArchivesWithEnter = _settings.Behavior.OpenArchivesWithEnter;
         if (_remoteEdits is not null) _remoteEdits.AutoUpload = _settings.Behavior.AutoReUpload;
         Left.ShowDriveBar = Right.ShowDriveBar = a.ShowDriveBar;
+        Left.DriveBarOrder = Right.DriveBarOrder = [.. a.DriveBarOrder];
         Left.ApplyDriveColors();
         Right.ApplyDriveColors();
         TwinPanel.App.Views.ColorPalette.SetCustom(a.CustomColors);
@@ -152,7 +173,7 @@ public partial class MainWindowViewModel
         if (refreshPanels)
             foreach (var tab in Left.Tabs.Concat(Right.Tabs))
             {
-                HangWatchdog.Step($"ApplyCustomization : réaffichage de {tab.Title}");
+                HangWatchdog.Step("ApplyCustomization : réaffichage d'un onglet"); // jamais le titre : c'est un nom de dossier
                 tab.Rebuild();
             }
         if (reloadOwners)
@@ -224,17 +245,19 @@ public partial class MainWindowViewModel
             case CustomCommandKind.Separator:
                 return;
             case CustomCommandKind.Command:
-                if (CommandCatalog.Find(command.Target) is { } info && CommandCatalog.Resolve(this, info) is { } cmd)
+                if (CommandCatalog.Find(command.Target) is { } info && CommandCatalog.Resolve(this, info, L.T("barre de boutons")) is { } cmd)
                 {
                     if (cmd.CanExecute(info.Parameter)) cmd.Execute(info.Parameter);
                 }
                 else await _dialogs.ShowErrorAsync(L.T("Commande"), L.F("Commande inconnue : {0}", command.Target));
                 return;
             case CustomCommandKind.Folder:
+                TwinPanel.Core.Diagnostics.AppLog.Detail(TwinPanel.Core.Diagnostics.LogCategory.Program, L.T("Barre de boutons : ouverture d'un dossier"));
                 var folder = Environment.ExpandEnvironmentVariables(CommandArguments.Expand(command.Target, CurrentContext())).Trim().Trim('"');
                 await ActivePanel.Current.NavigateAsync(folder);
                 return;
             default:
+                TwinPanel.Core.Diagnostics.AppLog.Detail(TwinPanel.Core.Diagnostics.LogCategory.Program, L.T("Barre de boutons : lancement d'un programme"));
                 try
                 {
                     Process.Start(CommandArguments.BuildStartInfo(command, CurrentContext()))?.Dispose();

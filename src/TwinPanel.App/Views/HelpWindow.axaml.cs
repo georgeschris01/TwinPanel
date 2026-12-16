@@ -1,5 +1,5 @@
 // TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-// Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
+// Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
@@ -44,7 +44,7 @@ public partial class HelpWindow : Window
 
     private static IReadOnlyList<GuideChapter> Load()
     {
-        var name = L.Language == L.English ? "README.en.md" : "README.md";
+        var name = L.Language == L.French ? "README.md" : "README.en.md"; // autres langues : le guide anglais (choix E1)
         using var stream = AssetLoader.Open(new Uri($"avares://TwinPanel/Assets/{name}"));
         using var reader = new StreamReader(stream, System.Text.Encoding.UTF8);
         return GuideDocument.Parse(reader.ReadToEnd());

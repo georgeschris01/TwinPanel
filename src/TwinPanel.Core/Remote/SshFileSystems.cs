@@ -1,5 +1,5 @@
 // TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-// Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
+// Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Globalization;
@@ -295,7 +295,7 @@ public abstract class RemoteFileSystemBase : IRemoteFileSystem
 }
 
 /// <summary>SFTP (SSH File Transfer Protocol) avec SSH.NET.</summary>
-public sealed class SftpFileSystem : RemoteFileSystemBase, IServerSideMove
+public sealed class SftpFileSystem : RemoteFileSystemBase, IServerSideMove, IServerFolderSizes, IServerDiskSpace
 {
     private readonly SftpClient _client;
     private readonly SshConnector.Prepared _prepared;
@@ -325,13 +325,22 @@ public sealed class SftpFileSystem : RemoteFileSystemBase, IServerSideMove
     public Task<ServerMoveResult> TryCopyOnServerAsync(string from, string to, CancellationToken ct) =>
         RunServerCommandAsync($"cp -a -- {ScpFileSystem.Quote(from)} {ScpFileSystem.Quote(to)}", L.T("la copie"), to, ct);
 
+    private readonly SemaphoreSlim _shellOpen = new(1, 1);
+
+    /// <summary>Connexion pour les commandes, ouverte une seule fois même si plusieurs mesures la demandent en même temps.</summary>
     private async Task<SshClient> ShellAsync(CancellationToken ct)
     {
         if (_shell is not null) return _shell;
-        var shell = new SshClient(_prepared.Info);
-        try { await SshConnector.ConnectAsync(shell, _ctx, ct).ConfigureAwait(false); }
-        catch { shell.Dispose(); throw; }
-        return _shell = shell;
+        await _shellOpen.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (_shell is not null) return _shell;
+            var shell = new SshClient(_prepared.Info);
+            try { await SshConnector.ConnectAsync(shell, _ctx, ct).ConfigureAwait(false); }
+            catch { shell.Dispose(); throw; }
+            return _shell = shell;
+        }
+        finally { _shellOpen.Release(); }
     }
 
     /// <summary>« du » lit seulement les tailles. Pas de commandes, ou « du » sans -b : pas de mesure, la copie n'en a pas besoin.</summary>
@@ -343,6 +352,43 @@ public sealed class SftpFileSystem : RemoteFileSystemBase, IServerSideMove
             using var cmd = (await ShellAsync(ct).ConfigureAwait(false)).CreateCommand($"du -sb -- {ScpFileSystem.Quote(path)}");
             await cmd.ExecuteAsync(ct).ConfigureAwait(false);
             return cmd.ExitStatus == 0 ? RemoteTransfer.ParseDiskUsage(cmd.Result) : null;
+        }
+        catch (Exception ex) when (ex is SshException or System.Net.Sockets.SocketException or InvalidOperationException or ObjectDisposedException) { return null; }
+    }
+
+    /// <summary>
+    /// Capacité du disque : extension « statvfs » de SFTP (OpenSSH), sinon « df » par une commande du serveur.
+    /// Lecture seule ; null si le serveur ne la donne pas.
+    /// </summary>
+    public async Task<DiskUsage?> GetDiskSpaceAsync(string path, CancellationToken ct)
+    {
+        try
+        {
+            var st = await _client.GetStatusAsync(path, ct).ConfigureAwait(false);
+            var block = st.BlockSize > 0 ? st.BlockSize : st.FileSystemBlockSize;
+            if (DiskUsage.FromBlocks(block, st.TotalBlocks, st.AvailableBlocks) is { } usage) return usage;
+        }
+        catch (Exception ex) when (ex is SshException or NotSupportedException or InvalidOperationException or ObjectDisposedException or System.Net.Sockets.SocketException) { /* extension absente : « df » */ }
+        if (_shellRefused) return null;
+        try
+        {
+            using var cmd = (await ShellAsync(ct).ConfigureAwait(false)).CreateCommand(DiskUsage.DfCommand(ScpFileSystem.Quote(path)));
+            await cmd.ExecuteAsync(ct).ConfigureAwait(false);
+            return DiskUsage.ParseDf(cmd.Result);
+        }
+        catch (Exception ex) when (ex is SshException or System.Net.Sockets.SocketException or InvalidOperationException or ObjectDisposedException) { return null; }
+    }
+
+    /// <summary>Taille du dossier et de ses sous-dossiers, mesurée par le serveur (« du », lecture seule).</summary>
+    public async Task<IReadOnlyDictionary<string, long>?> MeasureTreeOnServerAsync(string path, int depth, CancellationToken ct)
+    {
+        if (_shellRefused) return null;
+        try
+        {
+            using var cmd = (await ShellAsync(ct).ConfigureAwait(false)).CreateCommand(ServerFolderSizes.Command(ScpFileSystem.Quote(path), depth));
+            await cmd.ExecuteAsync(ct).ConfigureAwait(false);
+            // Code 1 : une partie était illisible (lost+found…) ; les tailles lues restent bonnes.
+            return ServerFolderSizes.Parse(cmd.Result, path);
         }
         catch (Exception ex) when (ex is SshException or System.Net.Sockets.SocketException or InvalidOperationException or ObjectDisposedException) { return null; }
     }
@@ -661,7 +707,7 @@ public sealed class SftpFileSystem : RemoteFileSystemBase, IServerSideMove
 /// (find, mkdir, rm…). Les chemins sont toujours mis entre apostrophes (pas d'injection de commande).
 /// Utile quand le serveur n'a pas de SFTP ; sinon SFTP est préférable.
 /// </summary>
-public sealed class ScpFileSystem : RemoteFileSystemBase, IServerSideMove
+public sealed class ScpFileSystem : RemoteFileSystemBase, IServerSideMove, IServerFolderSizes, IServerDiskSpace
 {
     private readonly SshClient _shell;
     private readonly ScpClient _scp;
@@ -691,6 +737,30 @@ public sealed class ScpFileSystem : RemoteFileSystemBase, IServerSideMove
             using var cmd = _shell.CreateCommand($"du -sb -- {Quote(path)}");
             await cmd.ExecuteAsync(ct).ConfigureAwait(false);
             return cmd.ExitStatus == 0 ? RemoteTransfer.ParseDiskUsage(cmd.Result) : null;
+        }
+        catch (Exception ex) when (ex is SshException or System.Net.Sockets.SocketException or InvalidOperationException or ObjectDisposedException) { return null; }
+    }
+
+    /// <summary>Capacité du disque : « df » sur le serveur (lecture seule) ; null s'il ne répond pas.</summary>
+    public async Task<DiskUsage?> GetDiskSpaceAsync(string path, CancellationToken ct)
+    {
+        try
+        {
+            using var cmd = _shell.CreateCommand(DiskUsage.DfCommand(Quote(path)));
+            await cmd.ExecuteAsync(ct).ConfigureAwait(false);
+            return DiskUsage.ParseDf(cmd.Result);
+        }
+        catch (Exception ex) when (ex is SshException or System.Net.Sockets.SocketException or InvalidOperationException or ObjectDisposedException) { return null; }
+    }
+
+    /// <summary>Taille du dossier et de ses sous-dossiers, mesurée par le serveur (« du », lecture seule).</summary>
+    public async Task<IReadOnlyDictionary<string, long>?> MeasureTreeOnServerAsync(string path, int depth, CancellationToken ct)
+    {
+        try
+        {
+            using var cmd = _shell.CreateCommand(ServerFolderSizes.Command(Quote(path), depth));
+            await cmd.ExecuteAsync(ct).ConfigureAwait(false);
+            return ServerFolderSizes.Parse(cmd.Result, path);
         }
         catch (Exception ex) when (ex is SshException or System.Net.Sockets.SocketException or InvalidOperationException or ObjectDisposedException) { return null; }
     }

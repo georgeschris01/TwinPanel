@@ -1,5 +1,5 @@
 // TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-// Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
+// Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
 using System.Net;
 using System.Net.Security;
 using System.Security.Authentication;
@@ -127,6 +127,7 @@ public sealed class FtpFileSystem : RemoteFileSystemBase
             try { client.Encoding = Encoding.GetEncoding(enc); }
             catch (ArgumentException) { throw new RemoteException(L.F("Encodage inconnu : {0}", enc)); }
         }
+        TwinPanel.Core.Diagnostics.ProtocolTrace.Attach(client, RemoteSession.LogNameOf(p));
         client.ValidateCertificate += (_, e) => e.Accept = CertificateCheck.Validate(ctx, e.Certificate, e.PolicyErrors);
 
         try

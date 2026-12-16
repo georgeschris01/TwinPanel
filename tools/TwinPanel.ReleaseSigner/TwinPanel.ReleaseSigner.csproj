@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Outil de l'auteur, hors de la solution et jamais livré : clé et signature des mises à jour. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\TwinPanel.Core\TwinPanel.Core.csproj" />
+  </ItemGroup>
+</Project>

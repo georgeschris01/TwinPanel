@@ -1,9 +1,10 @@
 <!-- TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-     Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE. -->
+     Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE. -->
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:l="using:TwinPanel.App.Views"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:TwinPanel.App.ViewModels"
+        xmlns:services="using:TwinPanel.App.Services"
         xmlns:views="using:TwinPanel.App.Views"
         x:Class="TwinPanel.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
@@ -33,11 +34,12 @@
         </DataTemplate>
         <DataTemplate x:Key="TerminalTabItem" x:DataType="vm:TerminalTabViewModel">
           <StackPanel Orientation="Horizontal" Spacing="6">
-            <TextBlock Text="{Binding Title}" VerticalAlignment="Center" FontSize="12" />
+            <PathIcon Data="{StaticResource IconPin}" Width="11" Height="11" Foreground="#E08A3C" IsVisible="{Binding IsPinned}" ToolTip.Tip="{l:T 'Onglet épinglé'}" />
+            <TextBlock Text="{Binding Title}" VerticalAlignment="Center" FontSize="12" MaxWidth="260" TextTrimming="CharacterEllipsis" />
             <Button Content="⧉" Padding="5,0" FontSize="11" Background="Transparent" BorderThickness="0" ToolTip.Tip="{l:T 'Dupliquer ce terminal'}"
                     Command="{Binding $parent[Window].DataContext.DuplicateTerminalCommand}" CommandParameter="{Binding}" />
             <Button Content="✕" Padding="5,0" FontSize="10" Background="Transparent" BorderThickness="0" ToolTip.Tip="{l:T 'Fermer ce terminal'}"
-                    Command="{Binding $parent[Window].DataContext.Terminal.CloseTabCommand}" CommandParameter="{Binding}" />
+                    Command="{Binding $parent[Window].DataContext.CloseTerminalCommand}" CommandParameter="{Binding}" />
           </StackPanel>
         </DataTemplate>
 
@@ -155,6 +157,47 @@
                  Text="{Binding StatusMessage}" TextTrimming="CharacterEllipsis" Margin="12,0" />
 
       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2">
+        <!-- Synchronisation automatique : visible s'il y a au moins un profil « automatique » ; point orange s'il y a quelque chose à voir. -->
+        <Button Classes="flat" IsVisible="{Binding HasAutoSync}" ToolTip.Tip="{l:T 'Synchronisation automatique : état des profils, pause, synchroniser maintenant'}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Panel>
+              <PathIcon Data="{StaticResource IconSync}" Width="16" Height="16" />
+              <Ellipse Width="7" Height="7" Fill="#F59E0B" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-2,-3,0"
+                       IsVisible="{Binding AutoSyncHasProblem}" />
+            </Panel>
+            <TextBlock Text="{Binding AutoSyncLabel}" VerticalAlignment="Center" FontSize="12" />
+          </StackPanel>
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedRight">
+              <StackPanel Spacing="8" Width="420">
+                <TextBlock Text="{l:T 'Synchronisation automatique'}" FontWeight="SemiBold" />
+                <TextBlock Classes="subtle" TextWrapping="Wrap" FontSize="12"
+                           Text="{l:T 'Tant que TwinPanel est ouvert : après chaque changement d\'un dossier du PC, et toutes les N minutes (serveurs). Rien n\'est jamais supprimé ; un fichier modifié des deux côtés n\'est pas touché.'}" />
+                <ItemsControl ItemsSource="{Binding AutoSyncEntries}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="services:AutoSyncEntry">
+                      <Button Classes="flat" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,2"
+                              Command="{Binding ShowCommand}"
+                              ToolTip.Tip="{l:T 'Voir le détail (ce qui est laissé de côté)'}">
+                        <StackPanel Spacing="1">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Ellipse Width="7" Height="7" Fill="#F59E0B" VerticalAlignment="Center" IsVisible="{Binding HasProblem}" />
+                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                          </StackPanel>
+                          <TextBlock Classes="subtle" Text="{Binding Status}" FontSize="12" TextWrapping="Wrap" />
+                        </StackPanel>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Content="{l:T 'Synchroniser maintenant'}" Command="{Binding AutoSyncNowCommand}" />
+                  <ToggleButton Content="{l:T 'Pause'}" IsChecked="{Binding AutoSyncPaused, Mode=OneWay}" Command="{Binding ToggleAutoSyncPauseCommand}" />
+                </StackPanel>
+              </StackPanel>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
         <ToggleButton Classes="icon" ToolTip.Tip="{l:T 'Afficher les fichiers cachés (Ctrl+H)'}" IsChecked="{Binding ShowHidden}">
           <PathIcon Data="{StaticResource IconEye}" />
         </ToggleButton>
@@ -277,7 +320,12 @@
       <Border Grid.Row="2" IsVisible="{Binding Terminal.IsOpen}" CornerRadius="8" ClipToBounds="True" BorderThickness="1"
               Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource PanelBorder}">
         <DockPanel>
-          <Grid ColumnDefinitions="*,Auto">
+          <Grid x:Name="TerminalArea">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
             <Grid x:Name="TerminalPanes" RowDefinitions="Auto,*,Auto">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" MinWidth="160" />
@@ -321,7 +369,9 @@
             </Grid>
 
             <!-- Commandes enregistrées -->
-            <Border x:Name="CommandsPane" Grid.Column="1" Width="290" Margin="0,30,0,0" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource PanelBorder}"
+            <GridSplitter x:Name="CommandsSplitter" Grid.Column="1" Width="6" Margin="0,30,0,0" ResizeDirection="Columns" Background="{DynamicResource PanelBorder}"
+                          IsVisible="{Binding TerminalCommands.IsOpen}" />
+            <Border x:Name="CommandsPane" Grid.Column="2" Margin="0,30,0,0"
                     DataContext="{Binding TerminalCommands}" IsVisible="{Binding IsOpen}">
               <DockPanel Margin="8,4">
                 <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto">
@@ -334,7 +384,10 @@
                 <!-- Ajouter ou modifier -->
                 <StackPanel Spacing="4" Margin="0,0,10,0" IsVisible="{Binding IsEditing}">
                   <TextBox Text="{Binding EditName}" PlaceholderText="{l:T 'Nom (facultatif)'}" />
-                  <TextBox Text="{Binding EditCommand}" PlaceholderText="{l:T 'Commande'}" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="90" FontFamily="Cascadia Mono, Consolas, Courier New" />
+                  <TextBox Text="{Binding EditCommand}" PlaceholderText="{l:T 'Commande'}" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="90" FontFamily="Cascadia Mono, Consolas, Courier New"
+                           PasswordChar="{Binding EditPasswordChar}" RevealPassword="{Binding EditReveal}" />
+                  <CheckBox Content="{l:T 'Secret (mot de passe) : rangé dans le coffre chiffré, caché à l\'écran'}" IsChecked="{Binding EditSecret}" />
+                  <CheckBox Content="{l:T 'Afficher'}" IsChecked="{Binding EditReveal}" IsVisible="{Binding EditSecret}" Margin="20,0,0,0" />
                   <CheckBox Content="{l:T 'Demander avant de lancer'}" IsChecked="{Binding EditAskFirst}" />
                   <CheckBox Content="{Binding ServerOnlyLabel}" IsChecked="{Binding EditServerOnly}" IsVisible="{Binding CanLimitToServer}" />
                   <TextBlock Classes="subtle" TextWrapping="Wrap" FontSize="11" Text="{l:T 'Enregistrée en clair : jamais de mot de passe ici.'}" />
@@ -372,7 +425,7 @@
             </Border>
 
             <!-- Par-dessus le haut du panneau : les barres d'onglets leur laissent la place. -->
-            <StackPanel x:Name="TerminalButtons" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Spacing="4" Margin="0,3,4,0">
+            <StackPanel x:Name="TerminalButtons" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Spacing="4" Margin="0,3,4,0">
               <ToggleButton Content="{l:T 'Commandes'}" Padding="9,1" FontSize="12" ToolTip.Tip="{l:T 'Afficher ou cacher les commandes enregistrées'}" IsChecked="{Binding TerminalCommands.IsOpen}" />
               <ToggleButton Content="{l:T 'Côte à côte'}" Padding="9,1" FontSize="12" ToolTip.Tip="{l:T 'Deux terminaux côte à côte (Ctrl+Maj+F12)'}" Command="{Binding ToggleTerminalSplitCommand}" IsChecked="{Binding Terminal.IsSplit, Mode=OneWay}" />
               <Button Content="—" Padding="9,1" ToolTip.Tip="{l:T 'Masquer (F12) : les terminaux continuent de tourner'}" Command="{Binding Terminal.HideCommand}" />

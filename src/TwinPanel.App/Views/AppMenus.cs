@@ -1,5 +1,5 @@
 // TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-// Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
+// Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
 using System.Windows.Input;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -17,7 +17,7 @@ public static class AppMenus
     /// <summary>Ligne pour une commande du catalogue (null si la commande n'existe pas).</summary>
     public static MenuItem? Cmd(MainWindowViewModel vm, string id, string? label = null, object? parameter = null)
     {
-        if (CommandCatalog.Find(id) is not { } info || CommandCatalog.Resolve(vm, info) is not { } command) return null;
+        if (CommandCatalog.Find(id) is not { } info || CommandCatalog.Resolve(vm, info, L.T("menu")) is not { } command) return null;
         var item = new MenuItem { Header = label ?? info.Label, Command = command, CommandParameter = parameter ?? info.Parameter };
         if (Gesture(CommandCatalog.GesturesFor(info, vm.Settings.Shortcuts)) is { } g) item.InputGesture = g;
         return item;
@@ -106,7 +106,14 @@ public static class AppMenus
         files.Items.Add(new Separator());
         Add(files.Items, Cmd(vm, "Copy", L.T("Copier…")), Cmd(vm, "Move", L.T("Déplacer…")), Cmd(vm, "Rename", L.T("Renommer…")), Cmd(vm, "MakeDirectory", L.T("Nouveau dossier…")), Cmd(vm, "Delete", L.T("Supprimer…")));
         files.Items.Add(new Separator());
-        Add(files.Items, Cmd(vm, "MultiRenameFiles", L.T("Renommage multiple…")), Cmd(vm, "UndoRename"));
+        if (TwinPanel.Core.Trash.RecycleBin.IsSupported)
+        {
+            Add(files.Items, Cmd(vm, "OpenRecycleBin"), tab.IsTrash ? Cmd(vm, "RestoreFromRecycleBin") : null, Cmd(vm, "EmptyRecycleBin", L.T("Vider la corbeille…")));
+            files.Items.Add(new Separator());
+        }
+        Add(files.Items, Cmd(vm, "ClipboardCut", L.T("Couper")), Cmd(vm, "ClipboardCopy", L.T("Copier")), Cmd(vm, "ClipboardPaste", L.T("Coller")));
+        files.Items.Add(new Separator());
+        Add(files.Items, Cmd(vm, "MultiRenameFiles", L.T("Renommage multiple…")), Cmd(vm, "UndoRename", L.T("Annuler la dernière opération…")), Cmd(vm, "ShowJournal", L.T("Journal des opérations…")));
         files.Items.Add(new Separator());
         Add(files.Items, Cmd(vm, "PackArchive", L.T("Compresser…")), Cmd(vm, "UnpackArchive", L.T("Décompresser…")), Cmd(vm, "TestArchive"));
         files.Items.Add(new Separator());
@@ -142,7 +149,7 @@ public static class AppMenus
         var sort = Sub(L.T("Trier par"));
         Add(sort.Items, Cmd(vm, "SortByName", L.T("Nom")), Cmd(vm, "SortByExtension", "Extension"), Cmd(vm, "SortByDate", "Date"), Cmd(vm, "SortBySize", L.T("Taille")));
         view.Items.Add(sort);
-        Add(view.Items, Cmd(vm, "ToggleHidden"), Cmd(vm, "ToggleQuickView"), Cmd(vm, "ToggleTree"), Cmd(vm, "ToggleThumbnails"), Cmd(vm, "ToggleFlatView"));
+        Add(view.Items, Cmd(vm, "ToggleHidden"), Cmd(vm, "ToggleQuickView"), Cmd(vm, "ToggleThisPc"), Cmd(vm, "ToggleTree"), Cmd(vm, "ToggleThumbnails"), Cmd(vm, "ToggleFlatView"));
         view.Items.Add(new Separator());
         var columns = Sub(L.T("Colonnes"));
         var a = vm.Appearance;
@@ -191,7 +198,7 @@ public static class AppMenus
         items.Add(tools);
 
         var help = Sub(L.T("Aide"));
-        Add(help.Items, Cmd(vm, "ShowHelp", L.T("Guide d'utilisation…")), Cmd(vm, "ShowShortcutsHelp", L.T("Raccourcis clavier…")), Cmd(vm, "ShowAbout"));
+        Add(help.Items, Cmd(vm, "ShowHelp", L.T("Guide d'utilisation…")), Cmd(vm, "ShowShortcutsHelp", L.T("Raccourcis clavier…")), Cmd(vm, "CheckForUpdates", L.T("Rechercher une mise à jour…")), Cmd(vm, "ShowAppLog", L.T("Journal de fonctionnement…")), Cmd(vm, "ShowAbout"));
         items.Add(help);
     }
 
@@ -202,6 +209,34 @@ public static class AppMenus
         bool file = cur is { IsDirectory: false };
         bool any = cur is { IsParentLink: false };
         bool isArchive = file && TwinPanel.Core.Archives.ArchivePath.IsArchiveFile(cur!.Name);
+
+        if (vm.ActivePanel.Current.IsInTrashFolder)
+        {
+            // Dans un dossier supprimé : lecture seule.
+            if (any)
+            {
+                // Rien n'y est lancé : Entrée sur un fichier le montre (comme F3).
+                if (cur!.IsDirectory) items.Add(Act(L.T("Ouvrir"), () => _ = vm.ActivePanel.Current.OpenCurrentAsync(), "Enter"));
+                if (file) Add(items, Cmd(vm, "View", L.T("Voir")));
+                Add(items, Cmd(vm, "Copy", L.T("Copier vers l'autre panneau…")));
+            }
+            return;
+        }
+        if (vm.ActivePanel.Current.IsTrash)
+        {
+            // Corbeille : seulement ce qui a du sens pour des éléments supprimés.
+            if (any)
+            {
+                Add(items, Cmd(vm, "RestoreFromRecycleBin", L.T("Restaurer")));
+                if (file) Add(items, Cmd(vm, "View", L.T("Voir")));
+                Add(items, Cmd(vm, "Copy", L.T("Copier vers l'autre panneau…")));
+                items.Add(new Separator());
+                Add(items, Cmd(vm, "Delete", L.T("Supprimer définitivement…")));
+                items.Add(new Separator());
+            }
+            Add(items, Cmd(vm, "EmptyRecycleBin", L.T("Vider la corbeille…")));
+            return;
+        }
 
         if (any)
         {
@@ -218,7 +253,10 @@ public static class AppMenus
         if (isArchive) Add(items, Cmd(vm, "UnpackArchive", L.T("Décompresser…")), Cmd(vm, "TestArchive"));
         if (file) Add(items, Cmd(vm, "Print", L.T("Imprimer")), Cmd(vm, "Share", L.T("Partager…")));
         items.Add(new Separator());
-        Add(items, Cmd(vm, "Copy", L.T("Copier…")), Cmd(vm, "Move", L.T("Déplacer…")));
+        if (any) Add(items, Cmd(vm, "ClipboardCut", L.T("Couper")), Cmd(vm, "ClipboardCopy", L.T("Copier")));
+        Add(items, Cmd(vm, "ClipboardPaste", L.T("Coller")));
+        items.Add(new Separator());
+        Add(items, Cmd(vm, "Copy", L.T("Copier vers l'autre panneau…")), Cmd(vm, "Move", L.T("Déplacer vers l'autre panneau…")));
         if (any) Add(items, Cmd(vm, "Rename", L.T("Renommer…")));
         Add(items, Cmd(vm, "MultiRenameFiles", L.T("Renommage multiple…")), Cmd(vm, "Delete", L.T("Supprimer…")));
         items.Add(new Separator());

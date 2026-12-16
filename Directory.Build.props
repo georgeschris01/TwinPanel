@@ -6,15 +6,15 @@
     <LangVersion>latest</LangVersion>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <!-- Version de TwinPanel : à augmenter seulement quand Christophe le demande (0.7.1, 0.8.0…). -->
-    <Version>0.8.9</Version>
+    <Version>1.0.0</Version>
     <!-- Version Linux, numérotée à part depuis zéro : à augmenter seulement quand Christophe le demande (0.1.0-beta, 0.1.1-beta…). -->
-    <LinuxVersion>0.1.13-beta</LinuxVersion>
+    <LinuxVersion>0.1.21</LinuxVersion>
     <Version Condition="!$([MSBuild]::IsOSPlatform('Windows'))">$(LinuxVersion)</Version>
     <Product>TwinPanel</Product>
     <Company>chrypox</Company>
     <Authors>Georges Christophe (chrypox)</Authors>
     <!-- Affiché dans les propriétés de TwinPanel.exe (clic droit → Propriétés → Détails). -->
-    <Copyright>© 2026 Georges Christophe (chrypox). Licence TwinPanel 1.0 : gratuit, non commercial, sans modification.</Copyright>
+    <Copyright>© 2026 Georges Christophe (chrypox). Licence TwinPanel 1.1 : gratuit, non commercial, sans modification.</Copyright>
   </PropertyGroup>
 
   <!-- Sous Linux, MediaInfo.Core.Native crée ses liens aussi dans le dossier de publication, même pour une simple

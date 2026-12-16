@@ -1,5 +1,5 @@
 // TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-// Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
+// Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
 using System.Collections.Concurrent;
 using SharpCompress.Common;
 
@@ -63,6 +63,9 @@ public sealed class ArchiveIndex
         int slash = key.LastIndexOf('/');
         return slash < 0 ? string.Empty : key[..slash];
     }
+
+    /// <summary>Oublie l'index gardé de cette archive (elle vient d'être réécrite).</summary>
+    public static void Forget(string archivePath) => Cache.TryRemove(Path.GetFullPath(archivePath), out _);
 
     /// <summary>Lit (ou reprend du cache) l'index d'une archive.</summary>
     /// <exception cref="IOException">Archive illisible ou endommagée.</exception>

@@ -1,5 +1,5 @@
 // TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-// Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
+// Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -39,9 +39,8 @@ public sealed class ConnectionStore
         System.IO.File.SetUnixFileMode(directory, OwnerOnly);
     }
 
-    /// <summary>%APPDATA%\TwinPanel (même dossier que settings.json).</summary>
-    public static string DefaultDirectory => System.IO.Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TwinPanel");
+    /// <summary>Même dossier que settings.json (%APPDATA%\TwinPanel, ou Data\ en version portable).</summary>
+    public static string DefaultDirectory => Settings.AppPaths.DataDirectory;
 
     public string Directory { get; }
     public SecretVault Vault { get; }
@@ -391,12 +390,18 @@ public sealed class ConnectionStore
 
     public void Save()
     {
-        System.IO.Directory.CreateDirectory(Directory);
-        var tmp = _path + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(_doc, Json));
-        File.Move(tmp, _path, overwrite: true);
+        // Plusieurs connexions peuvent s'ouvrir en même temps (démarrage) : une seule écriture à la fois.
+        lock (_saveGate)
+        {
+            System.IO.Directory.CreateDirectory(Directory);
+            var tmp = _path + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(_doc, Json));
+            File.Move(tmp, _path, overwrite: true);
+        }
         Changed?.Invoke(this, EventArgs.Empty);
     }
+
+    private readonly object _saveGate = new();
 }
 
 /// <summary>Bilan d'une restauration de connexions : noms ajoutés, refusés, à compléter.</summary>

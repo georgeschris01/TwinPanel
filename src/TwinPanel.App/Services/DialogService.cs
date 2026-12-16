@@ -1,5 +1,5 @@
 // TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-// Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
+// Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -35,8 +35,32 @@ public sealed class DialogService(Window owner) : IDialogService
     public async Task<bool> ConfirmAsync(string title, string message) =>
         await ShowButtonsAsync(title, message, (L.T("Oui"), true), (L.T("Non"), false)) is true;
 
-    public async Task ShowErrorAsync(string title, string message) =>
+    public async Task<bool> ConfirmDangerAsync(string title, string message, string actionLabel)
+    {
+        var dialog = CreateWindow(title);
+        bool confirmed = false;
+        var action = new Button { Content = actionLabel, MinWidth = 80 };
+        var cancel = new Button { Content = L.T("Annuler"), MinWidth = 90, IsDefault = true, IsCancel = true, Classes = { "accent" } };
+        action.Click += (_, _) => { confirmed = true; dialog.Close(); };
+        cancel.Click += (_, _) => dialog.Close();
+        dialog.Content = Layout(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, MaxWidth = 560 }, Buttons(action, cancel));
+        dialog.Opened += (_, _) => cancel.Focus();
+        await dialog.ShowDialog(owner);
+        return confirmed;
+    }
+
+    public Task ShowJournalAsync(TwinPanel.Core.Journal.OperationJournal journal, Func<TwinPanel.Core.Journal.JournalEntry, Task<bool>> undo,
+        Func<TwinPanel.Core.Journal.JournalEntry, Task> goTo) =>
+        new Views.JournalWindow(journal, undo, goTo).ShowDialog(owner);
+
+    public async Task ShowErrorAsync(string title, string message)
+    {
+        // Chaque message affiché comme une erreur est noté (sans chemin ni nom : le journal les retire).
+        TwinPanel.Core.Diagnostics.AppLog.Error(TwinPanel.Core.Diagnostics.LogCategory.Program, L.F("Message affiché : {0} — {1}", title, message));
         await ShowButtonsAsync(title, message, ("OK", true));
+    }
+
+    public Task ShowAppLogAsync() => new Views.AppLogWindow().ShowDialog(owner);
 
     public async Task<ConflictPolicy?> AskConflictAsync(IReadOnlyList<string> conflicts)
     {
@@ -161,7 +185,7 @@ public sealed class DialogService(Window owner) : IDialogService
 
         dialog.Content = Layout(
             new TextBlock { Text = L.F("{0} {1} vers :", verb, what) },
-            dest,
+            Views.PathField.WithBrowse(dest, L.T("Dossier de destination")),
             new TextBlock { Text = L.T("Si un élément existe déjà :"), Classes = { "subtle" } },
             policy,
             Buttons(ok, cancel));
@@ -249,7 +273,7 @@ public sealed class DialogService(Window owner) : IDialogService
         }
     }
 
-    public async Task ShowAboutAsync(string title, string text, IReadOnlyList<string> details)
+    public async Task ShowAboutAsync(string title, string text, IReadOnlyList<string> details, Func<CancellationToken, Task<string>>? downloads = null)
     {
         var dialog = CreateWindow(L.T("À propos de TwinPanel"));
         var ok = new Button { Content = "OK", IsDefault = true, IsCancel = true, MinWidth = 90, Classes = { "accent" } };
@@ -265,6 +289,19 @@ public sealed class DialogService(Window owner) : IDialogService
         var components = LinkButton(L.T("Bibliothèques utilisées et leurs licences"));
         components.HorizontalAlignment = HorizontalAlignment.Center;
         components.Click += async (_, _) => await ShowComponentsAsync(dialog);
+        // Nombre de téléchargements de cette version, lu sur GitHub sans bloquer la fenêtre.
+        var downloadsText = new TextBlock { Text = L.T("Téléchargements : recherche…"), Classes = { "subtle" }, HorizontalAlignment = HorizontalAlignment.Center, IsVisible = downloads is not null };
+        using var downloadsCts = new CancellationTokenSource();
+        if (downloads is not null)
+            dialog.Opened += async (_, _) =>
+            {
+                try { downloadsText.Text = await downloads(downloadsCts.Token); }
+                catch (OperationCanceledException) { }
+            };
+        dialog.Closed += (_, _) => downloadsCts.Cancel();
+        var notes = LinkButton(L.T("Nouveautés de cette version"));
+        notes.HorizontalAlignment = HorizontalAlignment.Center;
+        notes.Click += async (_, _) => await ShowReleaseNotesAsync(dialog, title);
         // Symbole de la licence (clic : texte complet du contrat).
         var badge = new Image { Width = 305, Height = 80, HorizontalAlignment = HorizontalAlignment.Center };
         try
@@ -274,17 +311,19 @@ public sealed class DialogService(Window owner) : IDialogService
         }
         catch (Exception ex) when (ex is FileNotFoundException or InvalidOperationException or IOException) { }
         var badgeButton = new Button { Content = badge, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Center, Cursor = new Cursor(StandardCursorType.Hand) };
-        ToolTip.SetTip(badgeButton, L.T("Licence TwinPanel 1.0 : lire le contrat complet"));
+        ToolTip.SetTip(badgeButton, L.T("Licence TwinPanel 1.1 : lire le contrat complet"));
         badgeButton.Click += async (_, _) => await ShowLicenseAsync(dialog);
-        var license = LinkButton(L.T("Licence TwinPanel 1.0 — © 2026 Georges Christophe (chrypox)"));
+        var license = LinkButton(L.T("Licence TwinPanel 1.1 — © 2026 Georges Christophe (chrypox)"));
         license.HorizontalAlignment = HorizontalAlignment.Center;
         license.Click += async (_, _) => await ShowLicenseAsync(dialog);
         dialog.Content = Layout(
             logo,
             new TextBlock { Text = title, FontSize = 22, FontWeight = FontWeight.SemiBold, HorizontalAlignment = HorizontalAlignment.Center },
             new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 460, HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center },
+            downloadsText,
             badgeButton,
             license,
+            notes,
             components,
             detailsText,
             Buttons(ok));
@@ -307,7 +346,7 @@ public sealed class DialogService(Window owner) : IDialogService
         string text;
         try
         {
-            using var s = Avalonia.Platform.AssetLoader.Open(new Uri(L.Language == L.English ? "avares://TwinPanel/Assets/LICENSE.en.txt" : "avares://TwinPanel/Assets/LICENSE.txt"));
+            using var s = Avalonia.Platform.AssetLoader.Open(new Uri(L.Language == L.French ? "avares://TwinPanel/Assets/LICENSE.txt" : "avares://TwinPanel/Assets/LICENSE.en.txt"));
             using var reader = new StreamReader(s, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
             text = await reader.ReadToEndAsync();
         }
@@ -315,7 +354,7 @@ public sealed class DialogService(Window owner) : IDialogService
         {
             text = L.T("Le texte de la licence est introuvable. Voir le fichier LICENSE.txt dans le dossier de TwinPanel.");
         }
-        var dialog = CreateWindow(L.T("Licence TwinPanel 1.0"));
+        var dialog = CreateWindow(L.T("Licence TwinPanel 1.1"));
         var ok = new Button { Content = "OK", IsDefault = true, IsCancel = true, MinWidth = 90, Classes = { "accent" } };
         ok.Click += (_, _) => dialog.Close();
         var box = new TextBox
@@ -329,6 +368,29 @@ public sealed class DialogService(Window owner) : IDialogService
             FontFamily = new FontFamily("Consolas,Menlo,monospace"),
         };
         dialog.Content = Layout(box, Buttons(ok));
+        dialog.Opened += (_, _) => ok.Focus();
+        await dialog.ShowDialog(parent);
+    }
+
+    /// <summary>Nouveautés de la version installée : corrections de bug, puis nouvelles fonctionnalités.</summary>
+    private static async Task ShowReleaseNotesAsync(Window parent, string versionTitle)
+    {
+        var dialog = CreateWindow(L.T("Nouveautés de cette version"));
+        var ok = new Button { Content = "OK", IsDefault = true, IsCancel = true, MinWidth = 90, Classes = { "accent" } };
+        ok.Click += (_, _) => dialog.Close();
+        var content = new StackPanel { Spacing = 6, Width = 620 };
+        content.Children.Add(new TextBlock { Text = versionTitle, FontSize = 18, FontWeight = FontWeight.SemiBold });
+        void Section(string header, IReadOnlyList<string> lines)
+        {
+            if (lines.Count == 0) return;
+            content.Children.Add(new TextBlock { Text = header, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 10, 0, 2) });
+            foreach (var line in lines)
+                content.Children.Add(new TextBlock { Text = "•  " + line, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 0, 0, 0) });
+        }
+        Section(L.T("Corrections de bug"), TwinPanel.Core.About.ReleaseNotes.Fixes(OperatingSystem.IsWindows()));
+        Section(L.T("Nouvelles fonctionnalités"), TwinPanel.Core.About.ReleaseNotes.Features(OperatingSystem.IsWindows()));
+        var scroll = new ScrollViewer { Content = content, MaxHeight = 520, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+        dialog.Content = Layout(scroll, Buttons(ok));
         dialog.Opened += (_, _) => ok.Focus();
         await dialog.ShowDialog(parent);
     }
@@ -705,15 +767,53 @@ public sealed class DialogService(Window owner) : IDialogService
         return files.Count > 0 ? files[0].TryGetLocalPath() : null;
     }
 
+    public async Task<bool> RunWithProgressAsync(string title, string message, Func<IProgress<double>, CancellationToken, Task> work, bool canCancel = true)
+    {
+        var dialog = CreateWindow(title);
+        using var cts = new CancellationTokenSource();
+        var bar = new ProgressBar { Minimum = 0, Maximum = 1, IsIndeterminate = true, MinWidth = 400 };
+        var text = new TextBlock { Text = message };
+        var cancel = new Button { Content = L.T("Annuler"), MinWidth = 90, IsVisible = canCancel };
+        cancel.Click += (_, _) => cts.Cancel();
+        dialog.Content = Layout(text, bar, Buttons(cancel));
+        bool finished = false;
+        // Fermer la fenêtre = annuler : elle ne disparaît qu'une fois le travail vraiment arrêté.
+        dialog.Closing += (_, e) =>
+        {
+            if (finished) return;
+            e.Cancel = true;
+            if (canCancel) cts.Cancel();
+        };
+        Exception? error = null;
+        dialog.Opened += async (_, _) =>
+        {
+            var progress = new Progress<double>(p =>
+            {
+                bar.IsIndeterminate = false;
+                bar.Value = p;
+                text.Text = $"{message} {p:P0}";
+            });
+            try { await work(progress, cts.Token); }
+            catch (Exception ex) { error = ex; }
+            finished = true;
+            dialog.Close();
+        };
+        await dialog.ShowDialog(owner);
+        if (error is OperationCanceledException && cts.IsCancellationRequested) return false;
+        if (error is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
+        return true;
+    }
+
     private async Task<object?> ShowButtonsAsync(string title, string message, params (string Label, object? Value)[] choices)
     {
         var dialog = CreateWindow(title);
         object? result = null;
+        string answer = L.T("fermée sans réponse");
         var buttons = choices.Select((c, i) =>
         {
             var b = new Button { Content = c.Label, MinWidth = 80, IsDefault = i == 0, IsCancel = i == choices.Length - 1 };
             if (i == 0) b.Classes.Add("accent");
-            b.Click += (_, _) => { result = c.Value; dialog.Close(); };
+            b.Click += (_, _) => { result = c.Value; answer = c.Label; dialog.Close(); };
             return b;
         }).ToArray();
 
@@ -721,6 +821,8 @@ public sealed class DialogService(Window owner) : IDialogService
                                 Buttons(buttons));
         dialog.Opened += (_, _) => buttons[0].Focus();
         await dialog.ShowDialog(owner);
+        // Mode dépannage : la question (son titre seulement, le message contient des noms) et le bouton choisi.
+        TwinPanel.Core.Diagnostics.AppLog.Detail(TwinPanel.Core.Diagnostics.LogCategory.Program, L.F("Question [{0}] : {1}", title, answer));
         return result;
     }
 

@@ -1,5 +1,5 @@
 // TwinPanel — © 2026 Georges Christophe (chrypox). Tous droits réservés.
-// Licence TwinPanel 1.0 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
+// Licence TwinPanel 1.1 (gratuit, non commercial, sans modification) : voir le fichier LICENSE.
 using System.Diagnostics;
 using Avalonia;
 using Avalonia.Styling;
@@ -8,6 +8,7 @@ using TwinPanel.Core;
 using TwinPanel.Core.Archives;
 using TwinPanel.Core.Compare;
 using TwinPanel.Core.Customization;
+using TwinPanel.Core.Journal;
 using TwinPanel.Core.Navigation;
 using TwinPanel.Core.Operations;
 using TwinPanel.Core.Remote;
@@ -23,7 +24,6 @@ public partial class MainWindowViewModel : ObservableObject
     private readonly IDialogService _dialogs;
     private readonly SettingsStore _store;
     private AppSettings _settings = new();
-    private RenameLog? _lastRename;
     private readonly ToolLauncher _tools;
     private readonly Avalonia.Threading.DispatcherTimer _quickViewTimer;
     private string? _quickViewPath;
@@ -36,6 +36,7 @@ public partial class MainWindowViewModel : ObservableObject
         _recent = new RecentFolders(Path.Combine(Path.GetDirectoryName(store.FilePath)!, "history.json"));
         _transfers = new TransferQueueStore(Path.Combine(Path.GetDirectoryName(store.FilePath)!, "transfers.json"));
         _syncProfiles = new SyncProfileStore(Path.Combine(Path.GetDirectoryName(store.FilePath)!, "sync-profiles.json"));
+        _ = Journal; // le journal des opérations est prêt avant la première opération
         Left = new FilePanelViewModel(sources);
         Right = new FilePanelViewModel(sources);
 
@@ -131,6 +132,8 @@ public partial class MainWindowViewModel : ObservableObject
     public async Task InitializeAsync()
     {
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        // Fermé avant la fin du démarrage : les terminaux pas encore rouverts restent enregistrés.
+        _pendingTerminals = _settings.OpenTerminals;
         // Les onglets sur un serveur sont mis de côté : rouverts après l'affichage (il faut se reconnecter).
         var (left, leftRemote) = SplitRemoteTabs(_settings.Left);
         var (right, rightRemote) = SplitRemoteTabs(_settings.Right);
@@ -140,8 +143,9 @@ public partial class MainWindowViewModel : ObservableObject
             left = new PanelState { Tabs = [_settings.Startup.LeftPath], SortColumn = left.SortColumn, SortDescending = left.SortDescending };
             right = new PanelState { Tabs = [_settings.Startup.RightPath], SortColumn = right.SortColumn, SortDescending = right.SortDescending };
         }
-        await Left.InitializeAsync(left, ShowHidden, home);
-        await Right.InitializeAsync(right, ShowHidden, home);
+        // Les deux panneaux en même temps (avant : la droite attendait que toute la gauche soit lue).
+        await Task.WhenAll(Left.InitializeAsync(left, ShowHidden, home), Right.InitializeAsync(right, ShowHidden, home));
+        _startupTabsOpened = true;
         if (_settings.Startup.RestoreTabs) await RestoreRemoteTabsAsync(leftRemote, rightRemote);
         await RestoreTerminalsAsync();
         Left.ShowTree = _settings.LeftTreeVisible;
@@ -151,12 +155,17 @@ public partial class MainWindowViewModel : ObservableObject
         ShowStartupTip();
     }
 
+    /// <summary>Vrai une fois les onglets du PC rouverts au démarrage : avant, les panneaux sont encore vides ou incomplets.</summary>
+    private bool _startupTabsOpened;
+
     /// <summary>
     /// Onglets ouverts maintenant, dans les réglages. Sans cela, ils n'y sont qu'à la fermeture de TwinPanel :
     /// une sauvegarde faite depuis les Options gardait les onglets de la fermeture précédente.
     /// </summary>
     private void CaptureOpenTabs()
     {
+        // Fermé avant que les onglets du PC soient ouverts : on garde tels quels ceux de la dernière fois.
+        if (!_startupTabsOpened) return;
         _settings.Left = WithUnopenedTabs(Left, WithSavedRemoteTabs(Left.CaptureState()));
         _settings.Right = WithUnopenedTabs(Right, WithSavedRemoteTabs(Right.CaptureState()));
         _settings.OpenTerminals = CaptureTerminals();
@@ -197,6 +206,9 @@ public partial class MainWindowViewModel : ObservableObject
     {
         Left.RefreshDrives();
         Right.RefreshDrives();
+        // Ctrl+R : tailles des dossiers recalculées (la relecture automatique, elle, garde celles qui sont connues).
+        Left.Current.ForgetFolderSizes();
+        Right.Current.ForgetFolderSizes();
         await Left.Current.RefreshAsync();
         await Right.Current.RefreshAsync();
     }
@@ -384,6 +396,7 @@ public partial class MainWindowViewModel : ObservableObject
     private async Task OpenWithDefaultApp()
     {
         if (ActivePanel.Current.CurrentItem is not { IsParentLink: false } f) return;
+        if (await RefuseInTrashAsync()) return;
         if (ActivePanel.Current.IsRemote)
         {
             if (!f.IsDirectory) await OpenRemoteFileAsync(f.Entry);
@@ -397,7 +410,7 @@ public partial class MainWindowViewModel : ObservableObject
     private async Task Edit()
     {
         if (ActivePanel.Current.CurrentItem is not { IsDirectory: false } f) return;
-        if (await RemoteEditAsync(f.Entry, internalEditor: false)) return;
+        if (await RefuseInTrashAsync() || await RemoteEditAsync(f.Entry, internalEditor: false)) return;
         var path = f.FullPath;
         if (ActivePanel.Current.IsInsideArchive)
         {
@@ -414,7 +427,7 @@ public partial class MainWindowViewModel : ObservableObject
     private async Task EditInternal()
     {
         if (ActivePanel.Current.CurrentItem is not { IsDirectory: false } f) return;
-        if (await RemoteEditAsync(f.Entry, internalEditor: true)) return;
+        if (await RefuseInTrashAsync() || await RemoteEditAsync(f.Entry, internalEditor: true)) return;
         if (ActivePanel.Current.IsInsideArchive)
         {
             if (!await _dialogs.ConfirmAsync("Archive", L.T("Ce fichier est dans une archive : il va être extrait dans un dossier temporaire.\n") +
@@ -429,12 +442,13 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private async Task NewFile()
     {
-        if (await RefuseInArchiveAsync() || await RemoteNewFileAsync()) return;
+        if (await RefuseInTrashAsync() || await RefuseInArchiveAsync() || await RemoteNewFileAsync()) return;
         var name = await _dialogs.PromptAsync(L.T("Nouveau fichier"), L.T("Nom du fichier :"), L.T("nouveau.txt"), selectLength: L.T("nouveau.txt").Length - 4);
         if (string.IsNullOrWhiteSpace(name)) return;
         try
         {
             var path = FileOperations.CreateFile(ActivePanel.Current.CurrentPath, name);
+            RecordInJournal(JournalKind.CreateFile, [path]);
             await ActivePanel.Current.NavigateAsync(ActivePanel.Current.CurrentPath, selectName: Path.GetFileName(path));
             await _tools.EditAsync(path);
         }
@@ -465,28 +479,37 @@ public partial class MainWindowViewModel : ObservableObject
     public string? DriveDropTarget(DriveButtonViewModel button)
     {
         if (button.Kind == DriveButtonKind.Drive) return button.Key;
+        if (button.Kind == DriveButtonKind.ThisPc) return null; // « Ce PC » n'est pas un dossier
+        if (button.Kind == DriveButtonKind.Trash)
+        {
+            StatusMessage = L.T("Pour envoyer des éléments à la corbeille : F8 (Supprimer).");
+            return null;
+        }
         if (button.OpenAlias is { } alias && _remote?.Find(alias) is { } session) return session.StartPath.ToString();
         StatusMessage = L.T("Ouvre d'abord la connexion (clic sur son bouton), puis lâche les fichiers dessus.");
         return null;
     }
 
-    private async Task TransferAsync(bool move, IReadOnlyList<FileEntry> items, string? destination, bool fromPanel)
+    /// <param name="sourceFolder">Dossier d'où viennent les éléments s'il n'est plus affiché (Coller) ; null : le panneau actif.</param>
+    private async Task TransferAsync(bool move, IReadOnlyList<FileEntry> items, string? destination, bool fromPanel, string? sourceFolder = null)
     {
         if (items.Count == 0) return;
         var (go, forced) = await CheckSameNamesAsync(items, move ? L.T("Déplacer") : L.T("Copier"));
         if (!go) return;
         var defaultDestination = destination ?? OtherPanel.Current.CurrentPath;
         bool intoArchive = ArchivePath.TrySplit(defaultDestination, out _, out _);
-        if (await RemoteTransferAsync(move, items, destination, fromPanel, forced)) return;
+        var sourceDir = sourceFolder ?? ActivePanel.Current.CurrentPath;
+        if (await TrashTransferAsync(move, items, destination, sourceDir, forced)) return;
+        if (await RemoteTransferAsync(move, items, destination, fromPanel, forced, sourceDir)) return;
 
-        if (fromPanel && ArchivePath.TrySplit(ActivePanel.Current.CurrentPath, out var archive, out var innerBase))
+        if (fromPanel && ArchivePath.TrySplit(sourceDir, out var archive, out var innerBase))
         {
             if (intoArchive)
             {
                 await _dialogs.ShowErrorAsync("Archive", L.T("D'une archive à l'autre : extrais d'abord les fichiers (F5 vers un dossier), puis ajoute-les."));
                 return;
             }
-            await ExtractFromArchiveAsync(archive, innerBase, items, defaultDestination, move);
+            await ExtractFromArchiveAsync(archive, innerBase, items, defaultDestination, move, sourceFolder);
             return;
         }
 
@@ -525,11 +548,39 @@ public partial class MainWindowViewModel : ObservableObject
             }
         }
 
-        ActivePanel.Current.MarkAll(false);
+        if (sourceFolder is null) ActivePanel.Current.MarkAll(false);
         var title = L.F("{0} de {1} vers {2}", (move ? L.T("Déplacement") : L.T("Copie")), what, dest);
-        Operations.Start(new OperationJobViewModel(title, transfer: true, (progress, ct, pause) => move
+        var entry = NewJournalEntry(move ? JournalKind.Move : JournalKind.Copy, sources, dest);
+        if (move) entry.Moves = LocalMoves(sources, dest);
+        var job = new OperationJobViewModel(title, transfer: true, (progress, ct, pause) => move
             ? FileOperations.MoveAsync(sources, dest, policy, progress, ct, pause)
-            : FileOperations.CopyAsync(sources, dest, policy, progress, ct, pause)));
+            : FileOperations.CopyAsync(sources, dest, policy, progress, ct, pause)) { Journal = entry };
+        FollowTransfer(job, items, sourceDir, dest);
+        Operations.Start(job);
+    }
+
+    /// <summary>
+    /// Curseur après une copie / un déplacement : dans le panneau d'origine, il reste sur l'élément transféré
+    /// (déplacé : sur la ligne qui le suivait) ; à la fin, dans le panneau qui montre la destination, il va sur l'élément arrivé.
+    /// Le clavier reste dans le panneau d'origine.
+    /// </summary>
+    private void FollowTransfer(OperationJobViewModel job, IReadOnlyList<FileEntry> items, string sourceDir, string destination)
+    {
+        var names = items.Select(i => i.Name).ToList();
+        if (TwinPanel.Core.Navigation.TransferCursor.SameFolder(ActivePanel.Current.CurrentPath, sourceDir))
+            ActivePanel.Current.PointAt(names);
+        job.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(OperationJobViewModel.State) || job.State is not (JobState.Done or JobState.Failed)) return;
+            // Même en échec, une partie a pu arriver.
+            Avalonia.Threading.Dispatcher.UIThread.Post(async () =>
+            {
+                foreach (var panel in new[] { Left, Right })
+                    if (TwinPanel.Core.Navigation.TransferCursor.SameFolder(panel.Current.CurrentPath, destination)
+                        && !TwinPanel.Core.Navigation.TransferCursor.SameFolder(destination, sourceDir))
+                        await panel.Current.RevealArrivedAsync(names);
+            });
+        };
     }
 
     [RelayCommand]
@@ -550,7 +601,7 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private async Task Rename()
     {
-        if (await ArchiveRenameAsync() || await RemoteRenameAsync()) return;
+        if (await RefuseInTrashAsync() || await ArchiveRenameAsync() || await RemoteRenameAsync()) return;
         if (ActivePanel.Current.CurrentItem is not { IsParentLink: false } item) return;
         int selectLength = item.IsDirectory ? item.Name.Length : Path.GetFileNameWithoutExtension(item.Name).Length;
         if (selectLength == 0) selectLength = item.Name.Length;
@@ -560,10 +611,12 @@ public partial class MainWindowViewModel : ObservableObject
         try
         {
             var path = FileOperations.Rename(item.FullPath, newName);
+            RecordInJournal(JournalKind.Rename, [item.FullPath], [new JournalMove(item.FullPath, path)]);
             await ActivePanel.Current.NavigateAsync(ActivePanel.Current.CurrentPath, selectName: Path.GetFileName(path));
         }
         catch (Exception ex) when (ex is FileOperationException or IOException or UnauthorizedAccessException)
         {
+            RecordInJournal(JournalKind.Rename, [item.FullPath], error: ex.Message);
             await _dialogs.ShowErrorAsync(L.T("Renommer"), ex.Message);
         }
     }
@@ -590,7 +643,7 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private async Task MultiRenameFiles()
     {
-        if (await RefuseInArchiveAsync()) return;
+        if (await RefuseInTrashAsync() || await RefuseInArchiveAsync()) return;
         var tab = ActivePanel.Current;
         Func<string, string, CancellationToken, Task>? move = null;
         if (tab.IsRemote)
@@ -604,33 +657,10 @@ public partial class MainWindowViewModel : ObservableObject
 
         var log = await _dialogs.ShowMultiRenameAsync(entries, move);
         if (log is null) return;
-        _lastRename = log;
-        _lastRenameMove = move;
+        RecordInJournal(JournalKind.MultiRename, log.Items.Select(i => i.OldPath), log.Items.Select(i => new JournalMove(i.OldPath, i.NewPath)));
         tab.MarkAll(false);
         await RefreshAll();
         StatusMessage = L.F("{0} élément(s) renommé(s). Ctrl+Z pour annuler.", log.Items.Count);
-    }
-
-    /// <summary>Renommage multiple fait sur un serveur : comment l'annuler (null : disque du PC).</summary>
-    private Func<string, string, CancellationToken, Task>? _lastRenameMove;
-
-    /// <summary>Ctrl+Z : annule le dernier renommage multiple.</summary>
-    [RelayCommand]
-    private async Task UndoRename()
-    {
-        if (_lastRename is null) { StatusMessage = L.T("Rien à annuler."); return; }
-        try
-        {
-            if (_lastRenameMove is { } move) await MultiRename.UndoAsync(_lastRename, move);
-            else MultiRename.Undo(_lastRename);
-            StatusMessage = L.F("Renommage annulé ({0} élément(s)).", _lastRename.Items.Count);
-            _lastRename = null;
-            await RefreshAll();
-        }
-        catch (Exception ex) when (ex is FileOperationException or IOException or UnauthorizedAccessException)
-        {
-            await _dialogs.ShowErrorAsync(L.T("Annuler le renommage"), ex.Message);
-        }
     }
 
     // ---- F7 / F8 -------------------------------------------------------------------------
@@ -638,12 +668,13 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private async Task MakeDirectory()
     {
-        if (await ArchiveMakeDirectoryAsync() || await RemoteMakeDirectoryAsync()) return;
+        if (await RefuseInTrashAsync() || await ArchiveMakeDirectoryAsync() || await RemoteMakeDirectoryAsync()) return;
         var name = await _dialogs.PromptAsync(L.T("Nouveau dossier"), L.T("Nom du dossier :"));
         if (string.IsNullOrWhiteSpace(name)) return;
         try
         {
-            FileOperations.CreateDirectory(ActivePanel.Current.CurrentPath, name);
+            var created = FileOperations.CreateDirectory(ActivePanel.Current.CurrentPath, name);
+            RecordInJournal(JournalKind.CreateFolder, [created]);
             await ActivePanel.Current.NavigateAsync(ActivePanel.Current.CurrentPath, selectName: name.Trim());
         }
         catch (Exception ex) when (ex is FileOperationException or IOException or UnauthorizedAccessException)
@@ -655,7 +686,7 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private async Task Delete()
     {
-        if (await ArchiveDeleteAsync() || await RemoteDeleteAsync()) return;
+        if (await TrashDeleteAsync() || await ArchiveDeleteAsync() || await RemoteDeleteAsync()) return;
         var items = ActivePanel.Current.TargetEntries;
         if (items.Count == 0) return;
 
@@ -667,8 +698,10 @@ public partial class MainWindowViewModel : ObservableObject
 
         var paths = items.Select(i => i.FullPath).ToList();
         ActivePanel.Current.MarkAll(false);
-        Operations.Start(new OperationJobViewModel(L.F("Suppression de {0}", what), transfer: false,
-            (progress, ct, _) => FileOperations.DeleteAsync(paths, recycle, progress, ct)));
+        var job = new OperationJobViewModel(L.F("Suppression de {0}", what), transfer: false,
+            (progress, ct, _) => FileOperations.DeleteAsync(paths, recycle, progress, ct)) { Journal = NewJournalEntry(recycle ? JournalKind.Trash : JournalKind.Delete, paths) };
+        if (recycle) AfterTrashJob(job, () => Task.CompletedTask); // la corbeille se remplit : son icône et ses panneaux suivent
+        Operations.Start(job);
     }
 
     // ---- Marquage (commandes au clavier) -------------------------------------------------------
@@ -692,6 +725,11 @@ public partial class MainWindowViewModel : ObservableObject
         if (ActivePanel.Current.IsInsideArchive)
         {
             await _dialogs.ShowErrorAsync(L.T("Recherche"), L.T("La recherche ne se fait pas à l'intérieur d'une archive : extrais-la d'abord."));
+            return;
+        }
+        if (InTrash(ActivePanel.Current.CurrentPath))
+        {
+            await _dialogs.ShowErrorAsync(L.T("Recherche"), L.T("La recherche ne se fait pas dans la corbeille : ouvre d'abord un dossier du PC."));
             return;
         }
         var path = await _dialogs.ShowSearchAsync(ActivePanel.Current.CurrentPath, _remote);
@@ -755,6 +793,11 @@ public partial class MainWindowViewModel : ObservableObject
             await _dialogs.ShowErrorAsync(L.T("Synchroniser"), L.T("La synchronisation ne fonctionne pas à l'intérieur d'une archive."));
             return;
         }
+        if (InTrash(Left.Current.CurrentPath) || InTrash(Right.Current.CurrentPath))
+        {
+            await _dialogs.ShowErrorAsync(L.T("Synchroniser"), L.T("La synchronisation ne fonctionne pas avec la corbeille."));
+            return;
+        }
         var access = new SyncProfileAccess(_syncProfiles, ToStoredFolder, FromStoredFolder);
         var request = await _dialogs.ShowSyncAsync(Left.Current.CurrentPath, Right.Current.CurrentPath, _remote, access);
         // Profil sur un serveur fermé : on se connecte fenêtre fermée, pour que les questions de connexion restent visibles.
@@ -769,7 +812,12 @@ public partial class MainWindowViewModel : ObservableObject
             await using var ls = SyncViewModel.CreateSide(request.Left, remote);
             await using var rs = SyncViewModel.CreateSide(request.Right, remote);
             await FolderSync.ExecuteAsync(ls, rs, request.Plan, progress, ct, pause);
-        }, ct)));
+        }, ct))
+        {
+            // Journal : les fichiers écrits, de chaque côté.
+            Journal = NewJournalEntry(JournalKind.Sync, request.Plan.Where(p => p.Action != SyncAction.None && !p.Item.IsDirectory)
+                .Select(p => CombinePanelPath(p.Action == SyncAction.CopyToRight ? request.Right : request.Left, p.Item.RelativePath))),
+        });
     }
 
     /// <summary>
@@ -875,6 +923,10 @@ public partial class MainWindowViewModel : ObservableObject
 
     // ---- Lot 4 : vue rapide, arborescence, réglages des outils -------------------------------------
 
+    /// <summary>Alt+F1 : le panneau actif montre tous les disques avec leur place libre (« Ce PC ») ; encore une fois : retour.</summary>
+    [RelayCommand]
+    private void ToggleThisPc() => ActivePanel.ToggleDrivesView();
+
     /// <summary>Ctrl+Q : l'autre panneau affiche l'aperçu de l'élément sous le curseur.</summary>
     [RelayCommand]
     private void ToggleQuickView()
@@ -966,9 +1018,9 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     /// <summary>F5 depuis une archive : extraction des éléments marqués vers l'autre panneau. F6 : ils sont ensuite retirés de l'archive.</summary>
-    private async Task ExtractFromArchiveAsync(string archive, string innerBase, IReadOnlyList<FileEntry> items, string? destination = null, bool move = false)
+    private async Task ExtractFromArchiveAsync(string archive, string innerBase, IReadOnlyList<FileEntry> items, string? destination = null, bool move = false, string? sourceFolder = null)
     {
-        if (move && await EditableArchiveAsync() is null) return;
+        if (move && await EditableArchiveAsync(sourceFolder) is null) return;
         var what = items.Count == 1 ? $"« {items[0].Name} »" : L.F("{0} éléments", items.Count);
         var request = await _dialogs.AskTransferAsync(move ? L.T("Déplacer hors de l'archive") : L.T("Extraire"), what, destination ?? OtherPanel.Current.CurrentPath);
         if (request is null || request.Destination.Length == 0) return;
@@ -986,12 +1038,13 @@ public partial class MainWindowViewModel : ObservableObject
                 policy = chosen;
             }
         }
-        ActivePanel.Current.MarkAll(false);
+        if (sourceFolder is null) ActivePanel.Current.MarkAll(false);
         var dest = request.Destination;
         Operations.Start(new OperationJobViewModel(L.F("{0} de {1} depuis {2}", (move ? L.T("Déplacement") : L.T("Extraction")), what, Path.GetFileName(archive)), transfer: true,
             (progress, ct, pause) => move
                 ? ArchiveEditor.MoveOutAsync(archive, keys, innerBase, dest, policy, progress, ct, pause)
-                : ArchiveService.ExtractAsync(archive, keys, innerBase, dest, policy, progress, ct, pause)) { ExclusiveKey = move ? archive : null });
+                : ArchiveService.ExtractAsync(archive, keys, innerBase, dest, policy, progress, ct, pause))
+            { ExclusiveKey = move ? archive : null, Journal = NewJournalEntry(move ? JournalKind.Move : JournalKind.Extract, items.Select(i => i.FullPath), dest) });
     }
 
     /// <summary>Alt+F9 : extraire toute l'archive sous le curseur, dans un dossier à son nom à côté d'elle (modifiable). Archive et destination : PC ou serveur.</summary>
@@ -1020,7 +1073,8 @@ public partial class MainWindowViewModel : ObservableObject
             source is null && target.Session is null
                 ? ArchiveService.ExtractAsync(archive.FullPath, [""], "", target.Path, policy, progress, ct, pause)
                 : Task.Run(() => RemoteArchives.ExtractAsync(source, source is null ? null : ToRemoteItem(archive), archive.FullPath,
-                    target.Session, target.Path, policy, progress, ct, pause), ct)));
+                    target.Session, target.Path, policy, progress, ct, pause), ct))
+            { Journal = NewJournalEntry(JournalKind.Extract, [archive.FullPath], target.Session is null ? target.Path : request.Destination) });
     }
 
     /// <summary>Ajoute un nom à un chemin de panneau (PC ou « sftp://… »).</summary>
@@ -1053,7 +1107,7 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private async Task PackArchive()
     {
-        if (await RefuseInArchiveAsync()) return;
+        if (await RefuseInTrashAsync() || await RefuseInArchiveAsync()) return;
         var items = ActivePanel.Current.TargetEntries;
         if (items.Count == 0) return;
         // Vue à plat : tous les fichiers seraient rangés à la racine de l'archive, sous le même nom.
@@ -1100,7 +1154,8 @@ public partial class MainWindowViewModel : ObservableObject
         Operations.Start(new OperationJobViewModel(L.F("Création de {0}", fileName), transfer: false, (progress, ct, pause) =>
             source is null && dest.Session is null
                 ? ArchiveService.CreateAsync(localSources, dest.Path, kind, progress, ct, pause, password)
-                : Task.Run(() => RemoteArchives.CreateAsync(source, remoteItems, localSources, dest.Session, dest.Path, kind, progress, ct, pause, password), ct)));
+                : Task.Run(() => RemoteArchives.CreateAsync(source, remoteItems, localSources, dest.Session, dest.Path, kind, progress, ct, pause, password), ct))
+            { Journal = NewJournalEntry(JournalKind.Pack, localSources, dest.Session is null ? dest.Path : pack.Path) });
     }
 
     /// <summary>Tester l'archive sous le curseur (lecture complète, contrôle des sommes CRC).</summary>
@@ -1200,21 +1255,33 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private Task ShowAbout()
     {
-        // Le numéro complet, pour que « beta » reste visible ; ce qui suit « + » est la référence du commit.
-        var version = (System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(MainWindowViewModel).Assembly)?.InformationalVersion ?? "?").Split('+')[0];
-        return _dialogs.ShowAboutAsync($"TwinPanel {version}",
-            L.T("Gestionnaire de fichiers à deux panneaux, gratuit.\nCréé par chrypox, avec l'aide de l'IA Claude Code."),
-            [$".NET {Environment.Version} — {Environment.OSVersion.VersionString}", L.F("Réglages : {0}", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TwinPanel"))]);
+        return _dialogs.ShowAboutAsync($"TwinPanel {UpdateService.VersionText}",
+            L.T("Gestionnaire de fichiers à deux panneaux, gratuit.\nCréé par chrypox, avec l'aide de l'IA Claude Code.") + "\n\n" + TwinPanel.Core.About.Helpers.AboutText(),
+            [$".NET {Environment.Version} — {Environment.OSVersion.VersionString}", (AppPaths.IsPortable ? L.T("Version portable — ") : string.Empty) + L.F("Réglages : {0}", AppPaths.DataDirectory)],
+            DownloadsTextAsync);
+    }
+
+    /// <summary>« À propos » : total des téléchargements pour ce système, toutes versions, lu sur GitHub (rien n'est envoyé).</summary>
+    private static async Task<string> DownloadsTextAsync(CancellationToken ct)
+    {
+        bool windows = OperatingSystem.IsWindows();
+        if (await TwinPanel.Core.About.DownloadCount.FetchTotalAsync(windows, ct) is not { } total)
+            return L.T("Nombre de téléchargements indisponible (pas d'accès à Internet ou GitHub ne répond pas).");
+        return windows
+            ? L.F("Téléchargements pour Windows : {0:N0}", total)
+            : L.F("Téléchargements pour Linux : {0:N0}", total);
     }
 
     // ---- Menu des onglets (clic droit sur un onglet) ------------------------------------------
 
     public async Task RenameTabAsync(FolderTabViewModel tab)
     {
-        var name = await _dialogs.PromptAsync(L.T("Renommer l'onglet"), L.T("Nom de l'onglet (vide : nom du dossier) :"), tab.CustomName.Length > 0 ? tab.CustomName : tab.Title);
+        // Nom sans nom personnel : celui du dossier verrouillé pour un onglet verrouillé, sinon celui du dossier affiché.
+        var folderName = TwinPanel.Core.Navigation.TabTitle.Display(string.Empty, tab.LockMode, tab.LockedPath, tab.Title);
+        var name = await _dialogs.PromptAsync(L.T("Renommer l'onglet"), L.T("Nom de l'onglet (vide : nom du dossier) :"), tab.DisplayTitle);
         if (name is null) return;
         name = name.Trim();
-        tab.CustomName = name == tab.Title ? string.Empty : name;
+        tab.CustomName = name == folderName ? string.Empty : name;
     }
 
     public async Task CloseTabAsync(FilePanelViewModel panel, FolderTabViewModel tab)
