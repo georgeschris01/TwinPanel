@@ -5,7 +5,7 @@ namespace TwinPanel.Core.About;
 /// <summary>
 /// Nouveautés de la version installée (fenêtre « À propos » → « Nouveautés de cette version »).
 /// À réécrire à chaque nouvelle version : seulement ce qui a changé depuis la précédente.
-/// Version actuelle : Windows 0.8.17, Linux 0.1.21.
+/// Version actuelle : Windows 1.0.0, Linux 0.1.21.
 /// </summary>
 public static class ReleaseNotes
 {

@@ -43,7 +43,7 @@ With the AppImage: `chmod +x TwinPanel-*.AppImage`, then run the file. On Fedora
 
 > **“Windows protected your PC” message:** TwinPanel is free and not signed, because a signing certificate must be paid for every year. Windows therefore shows this message until the program is well enough known. Click **More info**, then **Run anyway**. Make sure the file comes from this page; its SHA-256 checksum is given with each version.
 
-To request a feature or report a problem: open an [“Issue”](../../issues) on the TwinPanel GitHub page. See [`CONTRIBUTING.md`](CONTRIBUTING.md).
+To request a feature or report a problem: open an [“Issue”](../../issues) on the TwinPanel GitHub page. See [`CONTRIBUTING.md`](CONTRIBUTING.md). What is planned: the [roadmap](../../issues/22).
 
 ## The origin of this project (Why and how?)
 
