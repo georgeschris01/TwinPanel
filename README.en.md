@@ -55,8 +55,6 @@ So I decided to create **TwinPanel**, originally just for my own use and my wife
 
 I want to be 100% honest with everyone: **I know absolutely nothing about programming and I speak no language other than French**.
 
-**TwinPanel** came into being, was entirely coded and was translated into English thanks to the help of the artificial intelligence **Claude Code**. The AI guided me step by step to turn my needs into lines of code and to generate the English version of the software, so that it can reach as many people as possible.
-
 I'm not a developer: an AI typed most of the code, I brought the ideas. If that's not your thing, go ahead and vibe code your own!
 
 The program is shared here as it is, wholeheartedly, with the sole aim of being useful. It is entirely free, but as you can read in the License section below, it remains protected to ensure it is never commercialized or distorted.
