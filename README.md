@@ -26,6 +26,14 @@ Gestionnaire de fichiers à deux panneaux, gratuit, moderne et complet. Pour Win
 
 **[TwinPanel pour Windows](../../releases/latest)** (installateur, ou version portable `.zip` à décompresser, par exemple sur une clé USB : voir le chapitre « Version portable »).
 
+Sous Windows, vous pouvez aussi l'installer avec winget, l'outil d'installation de Microsoft. Dans un terminal :
+
+```
+winget install Chrypox.TwinPanel
+```
+
+C'est la version stable, avec le même installateur que sur cette page.
+
 **[TwinPanel pour Linux](../../releases/tag/linux-v0.1.15)** : paquet `.deb` pour Debian et Ubuntu, paquet `.rpm` pour Fedora, ou AppImage. Testée sur Debian 13 avec KDE, Ubuntu 26.04 et Fedora 45 avec GNOME.
 
 ```
