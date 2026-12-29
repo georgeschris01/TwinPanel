@@ -4,6 +4,14 @@
 
 Gestionnaire de fichiers à deux panneaux, gratuit, moderne et complet. Pour Windows et pour Linux. Interface en français et en anglais, ouverte à d'autres langues traduites par les utilisateurs.
 
+[![winget](https://img.shields.io/winget/v/Chrypox.TwinPanel?label=winget&color=0078D4)](https://github.com/microsoft/winget-pkgs/tree/master/manifests/c/Chrypox/TwinPanel)
+
+**Installation rapide sous Windows**, dans un terminal :
+
+```
+winget install Chrypox.TwinPanel
+```
+
 - Deux panneaux, onglets verrouillables et renommables, jeux d'onglets, vue rapide, arborescence, miniatures, vue à plat
 - Copie et déplacement avec file de transferts, plusieurs transferts en même temps, reprise après coupure, contrôle de la place libre
 - Serveurs SFTP, SCP, FTP, FTPS et WebDAV, utilisés comme des dossiers : gestionnaire de connexions, coffre chiffré pour les mots de passe et les clés, import de connexions
@@ -24,15 +32,19 @@ Gestionnaire de fichiers à deux panneaux, gratuit, moderne et complet. Pour Win
 
 ## Télécharger
 
-**[TwinPanel pour Windows](../../releases/latest)** (installateur, ou version portable `.zip` à décompresser, par exemple sur une clé USB : voir le chapitre « Version portable »).
+### Windows
 
-Sous Windows, vous pouvez aussi l'installer avec winget, l'outil d'installation de Microsoft. Dans un terminal :
+**Le plus simple : winget**, l'outil d'installation de Microsoft. Dans un terminal :
 
 ```
 winget install Chrypox.TwinPanel
 ```
 
-C'est la version stable, avec le même installateur que sur cette page.
+Pour mettre à jour ensuite : `winget upgrade Chrypox.TwinPanel`. C'est la version stable, avec le même installateur que sur cette page.
+
+**Ou à la main : [TwinPanel pour Windows](../../releases/latest)**, installateur, ou version portable `.zip` à décompresser, par exemple sur une clé USB (voir le chapitre « Version portable »).
+
+### Linux
 
 **[TwinPanel pour Linux](../../releases/tag/linux-v0.1.15)** : paquet `.deb` pour Debian et Ubuntu, paquet `.rpm` pour Fedora, ou AppImage. Testée sur Debian 13 avec KDE, Ubuntu 26.04 et Fedora 45 avec GNOME.
 
