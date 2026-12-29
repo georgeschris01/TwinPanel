@@ -26,6 +26,14 @@ A free, modern and complete two-panel file manager. For Windows and for Linux. I
 
 **[TwinPanel for Windows](../../releases/latest)** (installer, or portable `.zip` version to unzip, for example on a USB stick: see the « Portable version » chapter).
 
+On Windows, you can also install it with winget, Microsoft's package manager. In a terminal:
+
+```
+winget install Chrypox.TwinPanel
+```
+
+This is the stable version, with the same installer as on this page.
+
 **[TwinPanel for Linux](../../releases/tag/linux-v0.1.15)**: `.deb` package for Debian and Ubuntu, `.rpm` package for Fedora, or AppImage. Tested on Debian 13 with KDE, and on Ubuntu 26.04 and Fedora 45 with GNOME.
 
 ```
