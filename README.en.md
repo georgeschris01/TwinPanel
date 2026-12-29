@@ -4,6 +4,14 @@
 
 A free, modern and complete two-panel file manager. For Windows and for Linux. Interface in English and French, open to other languages translated by users.
 
+[![winget](https://img.shields.io/winget/v/Chrypox.TwinPanel?label=winget&color=0078D4)](https://github.com/microsoft/winget-pkgs/tree/master/manifests/c/Chrypox/TwinPanel)
+
+**Quick install on Windows**, in a terminal:
+
+```
+winget install Chrypox.TwinPanel
+```
+
 - Two panels, lockable and renamable tabs, tab sets, quick view, folder tree, thumbnails, flat view
 - Copy and move with a transfer queue, several transfers at once, resume after a cut, free space check
 - SFTP, SCP, FTP, FTPS and WebDAV servers, used just like folders: connection manager, encrypted vault for passwords and keys, connection import
@@ -24,15 +32,19 @@ A free, modern and complete two-panel file manager. For Windows and for Linux. I
 
 ## Download
 
-**[TwinPanel for Windows](../../releases/latest)** (installer, or portable `.zip` version to unzip, for example on a USB stick: see the « Portable version » chapter).
+### Windows
 
-On Windows, you can also install it with winget, Microsoft's package manager. In a terminal:
+**The easiest way: winget**, Microsoft's package manager. In a terminal:
 
 ```
 winget install Chrypox.TwinPanel
 ```
 
-This is the stable version, with the same installer as on this page.
+To update later: `winget upgrade Chrypox.TwinPanel`. This is the stable version, with the same installer as on this page.
+
+**Or manually: [TwinPanel for Windows](../../releases/latest)**, installer, or portable `.zip` version to unzip, for example on a USB stick (see the « Portable version » chapter).
+
+### Linux
 
 **[TwinPanel for Linux](../../releases/tag/linux-v0.1.15)**: `.deb` package for Debian and Ubuntu, `.rpm` package for Fedora, or AppImage. Tested on Debian 13 with KDE, and on Ubuntu 26.04 and Fedora 45 with GNOME.
 
